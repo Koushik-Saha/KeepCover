@@ -1,0 +1,31 @@
+# Self-hosted run with Docker Compose (Coolify can use this file directly).
+# Uses Neon via DATABASE_URL/DIRECT_URL from your .env by default.
+# For a fully local database instead, start with:  docker compose --profile localdb up
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - keepcover_uploads:/app/uploads
+
+  db:
+    profiles: ["localdb"]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: keepcover
+      POSTGRES_PASSWORD: keepcover
+      POSTGRES_DB: keepcover
+    volumes:
+      - keepcover_pg:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+volumes:
+  keepcover_uploads:
+  keepcover_pg:

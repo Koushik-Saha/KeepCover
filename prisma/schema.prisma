@@ -1,0 +1,346 @@
+// KeepCover data model.
+//
+// PRIVACY RULE: never add fields for SSN, Medicaid/SNAP case or member IDs,
+// diagnoses, or any other medical details. Keep data to the minimum needed.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  member
+  navigator
+  admin
+}
+
+enum Language {
+  en
+  es
+}
+
+enum OrgType {
+  clinic
+  food_bank
+  library
+  other
+}
+
+enum HourCategory {
+  work
+  volunteering
+  education
+  caregiving
+  other
+}
+
+enum ExemptionType {
+  pregnancy
+  medical
+  caregiving
+  student
+  other
+}
+
+enum ExemptionStatus {
+  claimed
+  documented
+}
+
+enum DeadlineStatus {
+  on_track
+  at_risk
+  submitted
+}
+
+enum ReminderChannel {
+  email
+  sms
+  whatsapp
+}
+
+enum ReminderType {
+  /// Behind the expected pace (more than 7 days before the deadline).
+  nudge
+  /// Still short 7 days before the deadline.
+  deadline_7
+  /// Still short 2 days (or less) before the deadline.
+  deadline_2
+  /// Reached the monthly target.
+  goal_met
+  /// Answer to a message the member sent us (not counted in the weekly cap).
+  reply_confirmation
+  /// First message to a newly added trusted helper.
+  helper_intro
+}
+
+enum ReminderRecipient {
+  member
+  helper
+}
+
+enum ReminderStatus {
+  /// Handed to a real provider (Resend, Twilio).
+  sent
+  /// Log-mode provider: written here and to the console only.
+  logged
+  failed
+}
+
+enum InboundOutcome {
+  entries_created
+  command
+  unreadable
+  rejected
+  duplicate
+}
+
+model User {
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  emailVerified       DateTime?
+  /// Optional display name, printed on the member's proof packet.
+  name                String?   @db.VarChar(100)
+  phone               String?
+  /// Two-letter US state/territory code chosen during onboarding.
+  state               String?   @db.Char(2)
+  /// Self-reported usual hours per week (onboarding), used for a projection only.
+  usualWeeklyHours    Float?
+  /// Hours required per month; copied onto each new Deadline.
+  monthlyTarget       Int       @default(80)
+  onboardedAt         DateTime?
+  preferredLanguage   Language  @default(en)
+  role                Role      @default(member)
+  /// Master switch: false stops every reminder (and helper copies) at once.
+  remindersEnabled    Boolean   @default(true)
+  /// Also send reminders by text message (needs a phone number).
+  smsRemindersEnabled Boolean   @default(false)
+  /// Secret used in the reply-to address of reminder emails (log+<token>@...).
+  replyToken          String?   @unique
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  membership  Membership?
+  hourEntries HourEntry[]
+  exemptions  Exemption[]
+  deadlines   Deadline[]
+  reminders   ReminderLog[]
+  consents    ConsentRecord[]
+  helpers     TrustedHelper[]
+  inbound     InboundMessage[]
+
+  // NextAuth
+  accounts Account[]
+  sessions Session[]
+}
+
+model Organization {
+  id           String   @id @default(cuid())
+  name         String
+  type         OrgType
+  contactEmail String
+  createdAt    DateTime @default(now())
+
+  memberships Membership[]
+  consents    ConsentRecord[]
+}
+
+/// A user belongs to at most one organization. Navigators are linked to the
+/// org they work for the same way; their global `User.role` grants the access.
+model Membership {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  organizationId String
+  createdAt      DateTime @default(now())
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+model HourEntry {
+  id           String       @id @default(cuid())
+  userId       String
+  date         DateTime     @db.Date
+  hours        Float
+  category     HourCategory
+  note         String?      @db.VarChar(280)
+  /// Storage key of an uploaded proof file, served only via /api/files/<key>.
+  proofFileUrl String?
+  /// Random id made on the device; makes offline re-sends idempotent.
+  clientId     String?      @db.VarChar(64)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientId])
+  @@index([userId, date])
+}
+
+model Exemption {
+  id            String          @id @default(cuid())
+  userId        String
+  type          ExemptionType
+  status        ExemptionStatus @default(claimed)
+  note          String?         @db.VarChar(280)
+  /// Set automatically: "documented" once a document is uploaded.
+  documentUrl   String?
+  /// When the member says they gave this claim/paper to their state.
+  sentToStateAt DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Deadline {
+  id            String         @id @default(cuid())
+  userId        String
+  /// Calendar month in "YYYY-MM" form.
+  month         String         @db.Char(7)
+  requiredHours Int            @default(80)
+  dueDate       DateTime       @db.Date
+  status        DeadlineStatus @default(on_track)
+  submittedAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, month])
+}
+
+/// Every outbound reminder delivery (one row per recipient + channel).
+/// Bodies never contain sensitive data, so they are kept for audit; the
+/// recipient address is stored masked.
+model ReminderLog {
+  id        String            @id @default(cuid())
+  userId    String
+  channel   ReminderChannel
+  type      ReminderType
+  recipient ReminderRecipient @default(member)
+  helperId  String?
+  status    ReminderStatus    @default(sent)
+  provider  String?           @db.VarChar(32)
+  /// Groups deliveries of one reminder: "<month>:<type>:<day>". The weekly cap counts distinct keys.
+  eventKey  String?           @db.VarChar(40)
+  toMasked  String?           @db.VarChar(80)
+  subject   String?           @db.VarChar(200)
+  body      String?           @db.Text
+  error     String?           @db.VarChar(300)
+  /// Month the reminder was about, "YYYY-MM".
+  month     String            @db.Char(7)
+  sentAt    DateTime          @default(now())
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  helper TrustedHelper? @relation(fields: [helperId], references: [id], onDelete: SetNull)
+
+  @@index([userId, recipient, sentAt])
+}
+
+/// A family member or friend who gets a copy of at-risk alerts only.
+/// One active helper per member (revokedAt = null), added with the member's
+/// explicit consent and removable at any time. Helpers can also opt out.
+model TrustedHelper {
+  id               String    @id @default(cuid())
+  userId           String
+  name             String    @db.VarChar(60)
+  email            String    @db.VarChar(254)
+  language         Language  @default(en)
+  /// How the helper knows the member, e.g. "Rosa". Used in alerts instead of the member's email.
+  memberLabel      String    @db.VarChar(60)
+  consentGivenAt   DateTime
+  revokedAt        DateTime?
+  helperOptedOutAt DateTime?
+  createdAt        DateTime  @default(now())
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reminders ReminderLog[]
+
+  @@index([userId, revokedAt])
+}
+
+/// Messages members send us (email replies now, SMS later). The raw text is
+/// NOT stored; only what we did with it.
+model InboundMessage {
+  id             String          @id @default(cuid())
+  userId         String?
+  channel        ReminderChannel
+  /// Provider message id, so webhook retries are not processed twice.
+  externalId     String          @unique @db.VarChar(200)
+  fromMasked     String?         @db.VarChar(80)
+  outcome        InboundOutcome
+  entriesCreated Int             @default(0)
+  receivedAt     DateTime        @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, receivedAt])
+}
+
+/// Append-only history of a member's choice to let their organization's
+/// navigators see their hours. The active record has
+/// navigatorAccessGranted = true and revokedAt = null.
+model ConsentRecord {
+  id                     String    @id @default(cuid())
+  userId                 String
+  organizationId         String?
+  navigatorAccessGranted Boolean
+  grantedAt              DateTime?
+  revokedAt              DateTime?
+  createdAt              DateTime  @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, revokedAt])
+  @@index([organizationId])
+}
+
+// ---------- NextAuth (email magic link) ----------
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}

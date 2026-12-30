@@ -1,0 +1,19 @@
+node_modules
+.next
+out
+build
+next-env.d.ts
+*.tsbuildinfo
+
+# env / secrets
+.env
+.env.local
+.env.*.local
+
+# uploaded proof files (user data — never commit)
+uploads/
+
+.DS_Store
+npm-debug.log*
+node_modules
+.next-dev

@@ -1,0 +1,10 @@
+name = "keepcover-inbound-email"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Your app's public URL, e.g. https://keepcover.example.org
+KEEPCOVER_URL = "https://keepcover.example.org"
+
+# Set the secret with:  npx wrangler secret put INBOUND_EMAIL_SECRET
+# (same value as INBOUND_EMAIL_SECRET in the app's environment)
