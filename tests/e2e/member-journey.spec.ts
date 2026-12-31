@@ -4,7 +4,7 @@ import { PDFDocument } from "pdf-lib";
 import { expectNoA11yBlockers, pdfText, signInHere, testPng, unique } from "./helpers";
 
 /**
- * The full member journey: landing → sign up by email link → 3-step setup →
+ * The full member journey: landing → sign up by email link → 4-step setup →
  * log hours (with a proof photo, and a second entry) → history → PDF packet.
  */
 test("member: sign up → onboard → log hours → download PDF packet", async ({ page }) => {
@@ -19,9 +19,9 @@ test("member: sign up → onboard → log hours → download PDF packet", async 
   await page.waitForURL("**/login");
   await signInHere(page, email);
 
-  // Onboarding (3 steps)
+  // Onboarding (4 steps)
   await page.waitForURL("**/onboarding");
-  await expect(page.getByText("Step 1 of 3")).toBeVisible();
+  await expect(page.getByText("Step 1 of 4")).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Please pick your state.")).toBeVisible(); // validation
   await page.selectOption("#ob-state", "TX");
@@ -31,6 +31,8 @@ test("member: sign up → onboard → log hours → download PDF packet", async 
   await page.getByLabel("None of these apply to me").check();
   await page.getByRole("button", { name: "Next" }).click();
   await page.fill("#ob-weekly", "20");
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByLabel("No, or not every month").check();
   await page.getByRole("button", { name: "Finish" }).click();
   await page.waitForURL("**/dashboard?welcome=1");
   await expect(page.getByText("Your goal: 80 hours each month.")).toBeVisible();

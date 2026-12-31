@@ -62,6 +62,17 @@ export const flag = z
   .optional()
   .transform((v) => v === "1");
 
+/** Renewal month 1-12 from a select; "" (don't know) becomes null. */
+export const renewalMonth = z
+  .string()
+  .default("")
+  .transform((v, ctx) => {
+    if (v === "") return null;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 12) ctx.addIssue({ code: "custom", message: "renewalMonth" });
+    return n;
+  });
+
 export const stateCode = z.enum(STATE_CODES as [string, ...string[]], { message: "state" });
 export const locale = z.enum(locales);
 export const monthKey = z.string().refine((v) => isMonthKey(v), "month");
@@ -129,6 +140,8 @@ export const schemas = {
     state: stateCode,
     name: text(100),
     weeklyHours: weeklyHours.refine((v) => v !== null, "hours"),
+    incomePath: flag,
+    renewalMonth,
     exemptions: z.array(z.string()).max(20).transform((xs) => xs.filter((x): x is ExemptionType => x in ExemptionType)),
   }),
 
@@ -138,6 +151,8 @@ export const schemas = {
     name: text(100),
     state: z.union([stateCode, z.literal("")]).default(""),
     weeklyHours,
+    incomePath: flag,
+    renewalMonth,
   }),
   joinOrg: z.object({ organizationId: optionalDbId }),
   consent: z.object({ grant: flag }),

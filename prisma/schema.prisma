@@ -114,6 +114,10 @@ model User {
   usualWeeklyHours    Float?
   /// Hours required per month; copied onto each new Deadline.
   monthlyTarget       Int       @default(80)
+  /// Self-reported: earns $580+/month from work, which can meet the rule alone.
+  incomePath          Boolean   @default(false)
+  /// Month (1-12) the state renews coverage each year; null = don't know.
+  renewalMonth        Int?
   onboardedAt         DateTime?
   preferredLanguage   Language  @default(en)
   role                Role      @default(member)

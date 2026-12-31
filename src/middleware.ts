@@ -67,7 +67,14 @@ function withLang(ctx: Ctx): NextResponse | null {
   const { pathname } = ctx.req.nextUrl;
   if (pathname === "/es" || pathname.startsWith("/es/")) {
     const target = pathname === "/es" ? "/" : pathname.slice(3);
-    if (!PUBLIC_ES.has(target)) return null;
+    if (!PUBLIC_ES.has(target)) {
+      // No Spanish URL for app pages (e.g. /es/login): send them to the real
+      // page with ?lang=es instead of a 404, keeping any other query params.
+      const url = ctx.req.nextUrl.clone();
+      url.pathname = target;
+      url.searchParams.set("lang", "es");
+      return inLang(ctx, "es", { redirectTo: url });
+    }
     const url = ctx.req.nextUrl.clone();
     url.pathname = target;
     // "Switch to English" on a Spanish URL: go to the English URL.
@@ -97,5 +104,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.svg|sw.js|robots.txt|sitemap.xml|opengraph-image).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.svg|icon-192.png|icon-512.png|apple-icon.png|manifest.webmanifest|sw.js|robots.txt|sitemap.xml|opengraph-image).*)"],
 };

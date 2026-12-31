@@ -22,7 +22,8 @@ RUN npm ci --no-audit --no-fund
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npx prisma generate && npx next build
+# Icons are generated (repo stays text-only), then Prisma client + Next build.
+RUN node scripts/generate-icons.mjs && npx prisma generate && npx next build
 
 # ---- 3. runtime ----
 FROM base AS runner

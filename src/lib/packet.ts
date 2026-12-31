@@ -23,6 +23,8 @@ export type PacketInput = {
   statusLabel: string;
   entries: HourEntry[];
   exemptions: Exemption[];
+  /** Member earns $580+/month: add the income attestation line. */
+  incomePath?: boolean;
   preparedOn: Date;
 };
 
@@ -246,6 +248,7 @@ export async function buildPacket(input: PacketInput): Promise<Uint8Array> {
     w.page.drawText(w.safe(value), { x: x + 10, y: w.y - 46, size: valueSize, font: fonts.bold, color: INK });
   });
   w.y -= boxH + 20;
+  if (input.incomePath) w.text(t("packet.incomeAttestation"), { size: 11.5, bold: true, gap: 12 });
 
   // ---- Hours by type ----
   const byCat = hoursByCategory(input.entries).map((r) => [r.category, r.hours] as const);

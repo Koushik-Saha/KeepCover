@@ -42,13 +42,14 @@ export function stopLinks(kind: "m" | "h", id: string) {
 }
 
 async function processMember(userId: string, now: Date, today: string, month: string, dryRun: boolean): Promise<RunItem | null> {
-  const [{ deadline, total }, history, info] = await Promise.all([
+  const [{ deadline, total }, history, info, exemptionCount] = await Promise.all([
     syncDeadline(userId, month),
     prisma.reminderLog.findMany({
       where: { userId, recipient: "member", status: { in: ["sent", "logged"] }, sentAt: { gte: new Date(now.getTime() - HISTORY_DAYS * 86_400_000) } },
       select: { type: true, month: true, eventKey: true, sentAt: true },
     }),
-    prisma.user.findUnique({ where: { id: userId }, select: { email: true, preferredLanguage: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { email: true, preferredLanguage: true, incomePath: true } }),
+    prisma.exemption.count({ where: { userId } }),
   ]);
   if (!info) return null;
 
@@ -59,6 +60,8 @@ async function processMember(userId: string, now: Date, today: string, month: st
     target: deadline.requiredHours,
     dueDate: deadline.dueDate.toISOString().slice(0, 10),
     submitted: deadline.status === "submitted",
+    exempt: exemptionCount > 0,
+    incomePath: info.incomePath,
     history,
     now,
   });
@@ -180,7 +183,7 @@ export async function runReminders(opts: RunOptions = {}) {
   return { ...summary, items };
 }
 
-export type ManualResult = "sent" | "opted_out" | "weekly_cap" | "already_today" | "submitted" | "failed";
+export type ManualResult = "sent" | "opted_out" | "weekly_cap" | "already_today" | "submitted" | "exempt" | "failed";
 
 /**
  * "Send reminder now" from a navigator. Same message, channels and logging as
@@ -191,7 +194,7 @@ export type ManualResult = "sent" | "opted_out" | "weekly_cap" | "already_today"
 export async function sendReminderNow(userId: string, now = new Date()): Promise<{ result: ManualResult; type?: ReminderKind }> {
   const today = todayISO(now);
   const month = monthOf(today);
-  const [{ deadline, total, pace }, history, user] = await Promise.all([
+  const [{ deadline, total, pace }, history, user, exemptionCount] = await Promise.all([
     syncDeadline(userId, month),
     prisma.reminderLog.findMany({
       where: { userId, recipient: "member", status: { in: ["sent", "logged"] }, sentAt: { gte: new Date(now.getTime() - 8 * 86_400_000) } },
@@ -199,11 +202,13 @@ export async function sendReminderNow(userId: string, now = new Date()): Promise
     }),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { email: true, phone: true, preferredLanguage: true, remindersEnabled: true, smsRemindersEnabled: true, replyToken: true },
+      select: { email: true, phone: true, preferredLanguage: true, remindersEnabled: true, smsRemindersEnabled: true, replyToken: true, incomePath: true },
     }),
+    prisma.exemption.count({ where: { userId } }),
   ]);
   if (!user?.remindersEnabled) return { result: "opted_out" };
   if (deadline.status === "submitted") return { result: "submitted" };
+  if ((exemptionCount > 0 || user.incomePath) && total < deadline.requiredHours) return { result: "exempt" };
   if (history.some((h) => h.sentAt.toISOString().slice(0, 10) === today || h.eventKey?.endsWith(`${today}:n`))) {
     return { result: "already_today" };
   }

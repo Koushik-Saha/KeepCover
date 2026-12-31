@@ -15,7 +15,7 @@ export async function finishOnboardingAction(_prev: OnboardingState, formData: F
   const user = await requireUser();
   const r = parseForm(schemas.onboarding, formData, ["exemptions"]);
   if (!r.ok) return { error: r.field === "state" ? "state" : "hours" };
-  const { name, exemptions } = r.data;
+  const { name, exemptions, incomePath, renewalMonth } = r.data;
   const state = r.data.state as StateCode;
   const weekly = r.data.weeklyHours as number;
 
@@ -23,7 +23,7 @@ export async function finishOnboardingAction(_prev: OnboardingState, formData: F
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
       where: { id: user.id },
-      data: { state, name: name || null, usualWeeklyHours: weekly, monthlyTarget, onboardedAt: new Date() },
+      data: { state, name: name || null, usualWeeklyHours: weekly, monthlyTarget, incomePath, renewalMonth, onboardedAt: new Date() },
     });
     const have = new Set(
       (await tx.exemption.findMany({ where: { userId: user.id }, select: { type: true } })).map((e) => e.type),

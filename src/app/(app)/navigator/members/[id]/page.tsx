@@ -28,7 +28,7 @@ export async function generateMetadata() {
   return { title: t("navigator.detailTitle") };
 }
 
-const RESULTS = ["sent", "opted_out", "weekly_cap", "already_today", "submitted", "failed"] as const;
+const RESULTS = ["sent", "opted_out", "weekly_cap", "already_today", "submitted", "failed", "exempt"] as const;
 
 export default async function NavigatorMemberPage({
   params,

@@ -136,7 +136,10 @@
     "addedFlash": "Sus horas se guardaron.",
     "deletedFlash": "Se borró la entrada.",
     "reportLink": "Hacer un reporte de {month}",
-    "behindHelp": "Va atrasado. Todavía puede ponerse al día. Si no puede, pregunte a su trabajador de caso o a alguien que le ayude sobre las exenciones."
+    "behindHelp": "Va atrasado. Todavía puede ponerse al día. Si no puede, pregunte a su trabajador de caso o a alguien que le ayude sobre las exenciones.",
+    "incomeTitle": "Su pago ya puede cumplir la regla",
+    "incomeBody": "Nos dijo que gana $580 o más al mes por su trabajo. Eso puede cumplir la regla por sí solo, así que no se preocupe por la meta de horas: guarde sus talones de pago como prueba y siga anotando horas si quiere.",
+    "renewalLine": "Su mes de renovación es {month}. Su estado puede revisar sus horas y su pago en ese mes, así que tenga su prueba lista."
   },
   "status": {
     "on_track": "Va bien",
@@ -309,7 +312,14 @@
     "whoLooked": "Quién miró su información",
     "whoLookedNone": "Ningún ayudante ha mirado su información.",
     "whoLookedRow": "{date}: un ayudante de {org} {action}",
-    "historyAdded": "Anotada por un ayudante"
+    "historyAdded": "Anotada por un ayudante",
+    "incomeLabel": "¿Gana $580 o más al mes por su trabajo?",
+    "incomeHint": "Ganar $580 o más al mes por trabajo puede cumplir la regla por sí solo. Solo lo usamos para mostrarle los mensajes correctos.",
+    "incomeYes": "Sí, $580 o más al mes",
+    "incomeNo": "No, o no todos los meses",
+    "renewalLabel": "Mes de renovación",
+    "renewalHint": "El mes en que su estado revisa su cobertura cada año.",
+    "renewalUnknown": "No lo sé"
   },
   "navigator": {
     "noOrg": "Todavía no está conectado a una organización. Pídale a un administrador que lo agregue.",
@@ -351,7 +361,8 @@
       "weekly_cap": "No se envió: este miembro ya recibió 3 recordatorios esta semana.",
       "already_today": "No se envió: este miembro ya recibió un recordatorio hoy.",
       "submitted": "No se envió: este mes ya está marcado como enviado al estado.",
-      "failed": "No pudimos enviar el recordatorio. Intente más tarde."
+      "failed": "No pudimos enviar el recordatorio. Intente más tarde.",
+      "exempt": "No se envió: este miembro tiene una exención declarada o cumple la regla por ingresos, así que las alertas de fecha límite están desactivadas."
     },
     "logTitle": "Anotar horas para este miembro",
     "logHint": "Úselo cuando el miembro le diga sus horas. La entrada queda marcada \"anotada por un ayudante\" para el miembro y en su paquete de pruebas.",
@@ -512,7 +523,7 @@
     "exemptTitle": "¿Alguna de estas cosas aplica a usted?",
     "exemptIntro": "Algunas personas no tienen que cumplir la regla de horas. Marque las que sean ciertas. No pedimos datos de salud.",
     "exemptNone": "Ninguna aplica a mí",
-    "exemptHelp": "¿No está seguro? Déjelo en blanco. Puede agregarlo después.",
+    "exemptHelp": "¿No está seguro? Marque \"Ninguna aplica a mí\" por ahora. Puede agregar una exención después.",
     "exemptError": "Marque al menos una casilla, o marque \"Ninguna aplica a mí\".",
     "exempt": {
       "pregnancy": "Estoy embarazada o tuve un bebé hace pocos meses",
@@ -531,7 +542,15 @@
     "projectionShort": "Con {weekly} horas por semana, tendría unas {monthly} horas al mes. Le faltarían unas {short} horas. Trate de sumar unas {perWeek} horas más por semana.",
     "exemptNote": "Usted dijo que tal vez está exento. Solo su estado puede decidir. Siga anotando sus horas hasta que su estado le diga que está exento.",
     "stateNote": "Confirme las reglas de {state} con la oficina de Medicaid o SNAP de su estado.",
-    "dismiss": "Entendido"
+    "dismiss": "Entendido",
+    "incomeTitle": "¿Gana $580 o más al mes por su trabajo?",
+    "incomeHint": "Ganar $580 o más al mes por trabajo puede cumplir la regla por sí solo, aun con menos horas. Un cálculo aproximado está bien; puede cambiarlo después en Ajustes.",
+    "incomeYes": "Sí, gano $580 o más al mes",
+    "incomeNo": "No, o no todos los meses",
+    "incomeError": "Elija sí o no.",
+    "renewalLabel": "¿Cuál es su mes de renovación?",
+    "renewalHint": "El mes en que su estado revisa su cobertura cada año. Si no lo sabe, déjelo en \"No lo sé\"; puede agregarlo después en Ajustes.",
+    "renewalUnknown": "No lo sé"
   },
   "ring": {
     "label": "{hours} de {target} horas este mes",
@@ -629,7 +648,15 @@
     "appendixSkipped": "{count} archivo(s) no se pudieron agregar a este PDF. Los originales están guardados en KeepCover.",
     "page": "Página {n} de {total}",
     "totalShort": "Total",
-    "navigatorEntered": "[Anotada por un ayudante]"
+    "navigatorEntered": "[Anotada por un ayudante]",
+    "incomeAttestation": "Declaración del miembro: gano $580 o más al mes por mi trabajo. Puedo presentar talones de pago como prueba."
+  },
+  "stateRules": {
+    "enforcing": "{state} empieza a aplicar la regla de horas el 1 de enero de 2027. Si no cumple la regla ni tiene una exención, su cobertura podría terminar. Siga anotando sus horas aquí.",
+    "californiaGrace": "California no negará la cobertura por la regla de horas hasta el 30 de junio de 2027. Tiene tiempo para prepararse; anotar sus horas ahora igual ayuda.",
+    "notRequired": "Es posible que {state} no requiera estas horas. Confirme con su estado para estar seguro. Igual puede anotar sus horas aquí si le ayuda.",
+    "moreTime": "Su estado tiene más tiempo antes de aplicar esta regla. Pregunte a {state} por su fecha de inicio. Anotar sus horas ahora igual le ayuda a prepararse.",
+    "disclaimer": "Las reglas pueden cambiar. Confirme siempre con la oficina de Medicaid o SNAP de su estado."
   },
   "states": {
     "AL": "Alabama",

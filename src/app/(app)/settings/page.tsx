@@ -106,6 +106,22 @@ export default async function SettingsPage({
                 <input id="weeklyHours" name="weeklyHours" type="number" inputMode="decimal" min={0} max={100} step={0.5}
                   defaultValue={user.usualWeeklyHours ?? ""} className="input" />
               </Field>
+              <Field id="incomePath" label={t("settings.incomeLabel")} hint={t("settings.incomeHint")}>
+                <select id="incomePath" name="incomePath" defaultValue={user.incomePath ? "1" : "0"} className="input" aria-describedby="incomePath-hint">
+                  <option value="1">{t("settings.incomeYes")}</option>
+                  <option value="0">{t("settings.incomeNo")}</option>
+                </select>
+              </Field>
+              <Field id="renewalMonth" label={t("settings.renewalLabel")} hint={t("settings.renewalHint")} optionalLabel={t("common.optional")}>
+                <select id="renewalMonth" name="renewalMonth" defaultValue={user.renewalMonth?.toString() ?? ""} className="input" aria-describedby="renewalMonth-hint">
+                  <option value="">{t("settings.renewalUnknown")}</option>
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                    <option key={m} value={m}>
+                      {new Intl.DateTimeFormat(intl, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2027, m - 1, 1)))}
+                    </option>
+                  ))}
+                </select>
+              </Field>
             </>
           ) : null}
           <Field

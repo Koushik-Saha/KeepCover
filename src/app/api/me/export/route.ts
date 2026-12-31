@@ -22,6 +22,8 @@ export async function GET(req: Request) {
       state: true,
       usualWeeklyHours: true,
       monthlyTarget: true,
+      incomePath: true,
+      renewalMonth: true,
       onboardedAt: true,
       preferredLanguage: true,
       role: true,
