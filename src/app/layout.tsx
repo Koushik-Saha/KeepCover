@@ -14,6 +14,16 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: t("meta.title"), template: `%s · ${t("common.appName")}` },
     description: t("meta.description"),
     applicationName: "KeepCover",
+    manifest: "/manifest.webmanifest",
+    icons: {
+      icon: [
+        { url: "/icon.svg", type: "image/svg+xml" },
+        { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+        { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+      ],
+      apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+    },
+    appleWebApp: { capable: true, title: "KeepCover", statusBarStyle: "default" },
     robots: { index: true, follow: true },
     openGraph: { type: "website", siteName: "KeepCover", locale: locale === "es" ? "es_US" : "en_US" },
     twitter: { card: "summary_large_image" },

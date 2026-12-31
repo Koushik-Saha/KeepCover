@@ -21,9 +21,10 @@ import { todayISO, monthOf } from "@/lib/dates";
 
 export async function saveSettingsAction(formData: FormData) {
   const user = await requireUser();
+  if (!limit("settingsWrite", user.id)) redirect("/settings");
   const r = parseForm(schemas.settings, formData);
   if (!r.ok) redirect(`/settings?error=${r.field === "phone" ? "phone" : "weekly"}`);
-  const { phone, name, weeklyHours: weekly } = r.data;
+  const { phone, name, weeklyHours: weekly, incomePath, renewalMonth } = r.data;
   const state = r.data.state as StateCode | "";
   const language = r.data.language as Locale | "";
   const stateChanged = !!state && state !== user.state;
@@ -36,6 +37,8 @@ export async function saveSettingsAction(formData: FormData) {
       ...(phone ? {} : { smsRemindersEnabled: false }),
       name: name || null,
       usualWeeklyHours: weekly,
+      // Income/renewal fields only exist on the member form; don't clear them for staff.
+      ...(user.role === "member" ? { incomePath, renewalMonth } : {}),
       ...(state ? { state, monthlyTarget: monthlyTargetFor(state) } : {}),
       ...(language ? { preferredLanguage: language } : {}),
     },
@@ -56,6 +59,7 @@ export async function saveSettingsAction(formData: FormData) {
 
 export async function joinOrgAction(formData: FormData) {
   const user = await requireUser();
+  if (!limit("settingsWrite", user.id)) redirect("/settings");
   // Navigators/admins are placed in an org by an admin only — never self-serve,
   // or a navigator could move themselves into another org and see its members.
   if (user.role !== "member") redirect("/settings");
@@ -79,6 +83,7 @@ export async function joinOrgAction(formData: FormData) {
 
 export async function leaveOrgAction() {
   const user = await requireUser();
+  if (!limit("settingsWrite", user.id)) redirect("/settings");
   if (user.role !== "member") redirect("/settings");
   await revokeConsent(user.id);
   await prisma.membership.deleteMany({ where: { userId: user.id } });
@@ -88,6 +93,7 @@ export async function leaveOrgAction() {
 
 export async function setConsentAction(formData: FormData) {
   const user = await requireUser();
+  if (!limit("settingsWrite", user.id)) redirect("/settings");
   if (user.role !== "member") redirect("/settings");
   const r = parseForm(schemas.consent, formData);
   const grant = r.ok && r.data.grant;
@@ -124,6 +130,7 @@ export async function deleteAccountAction(formData: FormData) {
 /** Reminder switches. Saved immediately, so turning reminders off stops the very next run. */
 export async function saveRemindersAction(formData: FormData) {
   const user = await requireUser();
+  if (!limit("settingsWrite", user.id)) redirect("/settings");
   const r = parseForm(schemas.reminders, formData);
   const remindersEnabled = r.ok && r.data.reminders;
   const sms = r.ok && r.data.sms;
@@ -180,6 +187,7 @@ export async function addHelperAction(formData: FormData) {
 /** Remove the helper. Takes effect at once: no further copies are sent. */
 export async function removeHelperAction() {
   const user = await requireUser();
+  if (!limit("settingsWrite", user.id)) redirect("/settings");
   await prisma.trustedHelper.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
   revalidatePath("/settings");
   redirect("/settings?helper=removed#helper");

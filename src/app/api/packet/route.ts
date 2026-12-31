@@ -64,6 +64,7 @@ export async function GET(req: Request) {
     statusLabel: t(`status.${deadline.status}`),
     entries,
     exemptions,
+    incomePath: member.incomePath,
     preparedOn: dayToDate(todayISO()),
   });
 

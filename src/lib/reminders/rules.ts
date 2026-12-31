@@ -22,6 +22,10 @@ export type DecisionInput = {
   target: number;
   dueDate: string; // YYYY-MM-DD
   submitted: boolean;
+  /** Member has a claimed exemption: no deadline/nudge alerts (goal_met still ok). */
+  exempt?: boolean;
+  /** Member earns $580+/month: meets the rule by income, so no at-risk alerts. */
+  incomePath?: boolean;
   /** This member's own successful reminder deliveries (any channel), recent first or not. */
   history: SentRecord[];
   now: Date;
@@ -64,6 +68,10 @@ export function decideReminder(i: DecisionInput): Decision {
   const sentThisMonth = (type: ReminderKind) => i.history.some((h) => h.type === type && h.month === i.month);
 
   if (i.submitted) return { ...base, type: null, reason: "month_submitted" };
+  // Exempt / income-path members must not be nagged about the deadline.
+  if ((i.exempt || i.incomePath) && i.total < i.target) {
+    return { ...base, type: null, reason: i.exempt ? "exempt_claimed" : "income_path" };
+  }
   if (daysUntilDue < 0) return { ...base, type: null, reason: "past_deadline" };
 
   let candidate: ReminderKind | null = null;

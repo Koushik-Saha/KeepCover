@@ -9,7 +9,7 @@ import { currentMonth, daysInMonth, formatDay, formatHours, formatMonth, todayIS
 import { getI18n } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { requireUser } from "@/lib/session";
-import { projectMonthly } from "@/lib/state-rules";
+import { projectMonthly, stateEnforcementKey, type StateCode } from "@/lib/state-rules";
 import { getActiveConsent } from "@/lib/access";
 import { toggleSubmittedAction } from "./actions";
 
@@ -49,9 +49,14 @@ export default async function DashboardPage({
     ? t("ring.submitted", { month: monthLabel })
     : done
       ? t("ring.done", { month: monthLabel })
-      : behind
-        ? t("ring.needMore", { hours: formatHours(pace.remaining, intl), date: dueShort })
-        : t("ring.onTrack");
+      : user.incomePath
+        ? t("dashboard.incomeTitle")
+        : behind
+          ? t("ring.needMore", { hours: formatHours(pace.remaining, intl), date: dueShort })
+          : t("ring.onTrack");
+  const renewalMonthName = user.renewalMonth
+    ? new Intl.DateTimeFormat(intl, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2027, user.renewalMonth - 1, 1)))
+    : null;
   const daysText = daysLeft <= 0 ? t("ring.lastDay") : daysLeft === 1 ? t("ring.dayLeft") : t("ring.daysLeft", { days: daysLeft });
 
   const welcome = params.welcome && user.state ? projectMonthly(user.usualWeeklyHours ?? 0, user.monthlyTarget) : null;
@@ -69,6 +74,23 @@ export default async function DashboardPage({
   return (
     <div className="space-y-5">
       <Flash message={params.saved ? t("dashboard.addedFlash") : params.deleted ? t("dashboard.deletedFlash") : joinedMsg} />
+
+      {user.state ? (
+        <section className="card border-l-8 border-brand-700" aria-label={t(`states.${user.state}` as MessageKey)}>
+          <p className="text-lg font-semibold">
+            {t(stateEnforcementKey(user.state as StateCode), { state: t(`states.${user.state}` as MessageKey) })}
+          </p>
+          <p className="mt-1 text-ink-muted">{t("stateRules.disclaimer")}</p>
+          {renewalMonthName ? <p className="mt-2">{t("dashboard.renewalLine", { month: renewalMonthName })}</p> : null}
+        </section>
+      ) : null}
+
+      {user.incomePath ? (
+        <section className="card border-l-8 border-ok-700">
+          <h2>{t("dashboard.incomeTitle")}</h2>
+          <p className="mt-2 text-lg">{t("dashboard.incomeBody")}</p>
+        </section>
+      ) : null}
 
       {welcome ? (
         <section className="card border-l-8 border-brand-700" aria-labelledby="welcome-heading">
@@ -105,17 +127,17 @@ export default async function DashboardPage({
             label={t("ring.label", { hours: formatHours(total, intl), target })}
             center={formatHours(total, intl)}
             sub={t("ring.of", { target })}
-            tone={done || submitted ? "ok" : behind ? "warn" : "brand"}
+            tone={done || submitted || user.incomePath ? "ok" : behind ? "warn" : "brand"}
           />
         </div>
         <p
-          className={`mt-4 text-2xl font-extrabold ${behind && !done ? "text-warn-800" : done || submitted ? "text-ok-700" : "text-ink"}`}
+          className={`mt-4 text-2xl font-extrabold ${behind && !done && !user.incomePath ? "text-warn-800" : done || submitted ? "text-ok-700" : "text-ink"}`}
           role="status"
         >
-          {behind && !done && !submitted ? <span aria-hidden="true">! </span> : null}
+          {behind && !done && !submitted && !user.incomePath ? <span aria-hidden="true">! </span> : null}
           {headline}
         </p>
-        {!done && !submitted && !behind ? (
+        {!done && !submitted && !behind && !user.incomePath ? (
           <p className="mt-1 text-lg font-semibold">
             {t("ring.needMore", { hours: formatHours(pace.remaining, intl), date: dueShort })}
           </p>
@@ -127,10 +149,10 @@ export default async function DashboardPage({
             {t("dashboard.dueBy", { date: dueShort })}
           </p>
         ) : null}
-        {!done && !submitted && pace.daysLeft > 7 ? (
+        {!done && !submitted && !user.incomePath && pace.daysLeft > 7 ? (
           <p className="mt-1 text-ink-muted">{t("dashboard.perWeek", { hours: formatHours(pace.perWeek, intl) })}</p>
         ) : null}
-        {behind && !done && !submitted ? (
+        {behind && !done && !submitted && !user.incomePath ? (
           <p className="mt-3 rounded-xl bg-warn-50 p-3 text-left text-warn-800">{t("dashboard.behindHelp")}</p>
         ) : null}
 

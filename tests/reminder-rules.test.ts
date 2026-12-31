@@ -93,3 +93,19 @@ test("opting out mid-month stops everything after that day", () => {
   const { sent } = simulate((d) => d * 0.5, { optOutFrom: 15 });
   assert.ok(sent.every((s) => s.day < 15));
 });
+
+test("claimed exemption suppresses deadline and nudge alerts all month", () => {
+  for (const today of ["2026-12-10", "2026-12-24", "2026-12-29", "2026-12-31"]) {
+    const r = decideReminder({ today, month, total: 5, target: 80, dueDate, submitted: false, exempt: true, history: [], now: at(today) });
+    assert.equal(r.type, null, today);
+    assert.equal(r.reason, "exempt_claimed", today);
+  }
+});
+
+test("income-path member is not nagged, but goal_met still confirms", () => {
+  const behind = decideReminder({ today: "2026-12-29", month, total: 5, target: 80, dueDate, submitted: false, incomePath: true, history: [], now: at("2026-12-29") });
+  assert.equal(behind.type, null);
+  assert.equal(behind.reason, "income_path");
+  const done = decideReminder({ today: "2026-12-29", month, total: 85, target: 80, dueDate, submitted: false, exempt: true, history: [], now: at("2026-12-29") });
+  assert.equal(done.type, "goal_met");
+});

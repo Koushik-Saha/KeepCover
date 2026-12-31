@@ -15,7 +15,7 @@ export default async function OnboardingPage() {
   return (
     <div className="card">
       <h1 className="mb-1">{t("onboarding.title")}</h1>
-      <OnboardingForm defaults={{ state: user.state ?? "", name: user.name ?? "", weekly: user.usualWeeklyHours?.toString() ?? "" }} />
+      <OnboardingForm defaults={{ state: user.state ?? "", name: user.name ?? "", weekly: user.usualWeeklyHours?.toString() ?? "", incomePath: user.incomePath, renewalMonth: user.renewalMonth }} />
     </div>
   );
 }

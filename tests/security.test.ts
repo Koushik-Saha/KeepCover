@@ -17,7 +17,7 @@ const fd = (o: Record<string, string | string[]>) => {
 test("settings: phone normalized, bad phone rejected, weekly hours range", () => {
   const ok = parseForm(schemas.settings, fd({ phone: "(512) 555-0100", language: "es", name: "  Ana  ", state: "TX", weeklyHours: "7,5" }));
   assert.ok(ok.ok);
-  if (ok.ok) assert.deepEqual(ok.data, { phone: "5125550100", language: "es", name: "Ana", state: "TX", weeklyHours: 7.5 });
+  if (ok.ok) assert.deepEqual(ok.data, { phone: "5125550100", language: "es", name: "Ana", state: "TX", weeklyHours: 7.5, incomePath: false, renewalMonth: null });
   const badPhone = parseForm(schemas.settings, fd({ phone: "123" }));
   assert.deepEqual(badPhone.ok ? null : badPhone.field, "phone");
   const badWeekly = parseForm(schemas.settings, fd({ weeklyHours: "500" }));

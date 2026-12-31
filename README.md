@@ -236,7 +236,9 @@ To report a problem, see `/security` on the site.
 ## Tests
 
 ```bash
-npm test                 # 74 unit tests (node:test via tsx)
+npm ci                   # install dependencies
+npx prisma generate      # generate the Prisma client (required before tests/typecheck)
+npm test                 # unit tests (node:test via tsx)
 npm run test:e2e         # Playwright end-to-end journeys (needs E2E_DATABASE_URL + a build)
 npm run test:all         # typecheck + lint + i18n + unit + build + e2e
 ```
@@ -244,7 +246,7 @@ npm run test:all         # typecheck + lint + i18n + unit + build + e2e
 **Unit tests** (`tests/*.test.ts`): hours totals and the 24-hour day cap (`hours.test.ts`), pace and risk rules over whole months (`pace.test.ts`, `risk.test.ts`), reminder rules for every day of a month (`reminder-rules.test.ts`), reminder message templates contain no sensitive words (`reminder-templates.test.ts`), the reply parser, the pilot form, PDF packet generation (a real PDF parsed back: totals, entries, Spanish, emoji, many pages, attached photos, no forbidden data), and the security layer (zod schemas, signed file links, rate limits, error scrubbing).
 
 **End-to-end tests** (`tests/e2e/`, Playwright, Pixel 7 viewport):
-- `member-journey.spec.ts`: landing → sign up by email link → 3-step onboarding → log hours with a proof photo → the 24-hour rule → history with signed proof link (unsigned = 404) → download and parse the PDF packet.
+- `member-journey.spec.ts`: landing → sign up by email link → 4-step onboarding → log hours with a proof photo → the 24-hour rule → history with signed proof link (unsigned = 404) → download and parse the PDF packet.
 - `navigator-journey.spec.ts`: join link/QR + flyer → a new member signs up and shares → shows on the navigator dashboard → navigator logs hours for them → CSV exports → another organization gets 404 → member stops sharing → access ends at once.
 - `admin.spec.ts`: `ADMIN_EMAILS` bootstrap → overview numbers → error log (scrubbed) → delete an account for an emailed request → sign-in on the same phone still works.
 
@@ -342,7 +344,7 @@ All settings and secrets come from the environment; [`.env.example`](.env.exampl
 
 **Members**
 - **Sign in with an email link.** There is no password.
-- **3-step onboarding** in plain language:
+- **4-step onboarding** in plain language:
   1. Their state.
   2. A yes/no exemption checklist. It never asks for medical details.
   3. Their usual hours per week.

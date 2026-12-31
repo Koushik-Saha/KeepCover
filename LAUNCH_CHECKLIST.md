@@ -4,12 +4,12 @@ Everything here needs a person: accounts, DNS, legal, or a judgment call. The co
 
 ## 1. Accounts and domain (day 1)
 
-- [ ] **Domain.** Register or choose one (e.g. `keepcover.org`). Decide the app hostname (`keepcover.your-domain.org` or the bare domain).
-- [ ] **Oracle Cloud account**, Always Free Ampere A1 VM (2+ OCPU / 12+ GB). Consider upgrading to Pay As You Go ($0 within free limits) so the VM isn't reclaimed when idle.
+- [x] **Domain.** Live at `keepcover.koushiksaha.dev`.
+- [x] **Oracle Cloud account**, Always Free Ampere A1 VM (2+ OCPU / 12+ GB). Consider upgrading to Pay As You Go ($0 within free limits) so the VM isn't reclaimed when idle.
 - [ ] **Firewall:** VCN security list + Ubuntu firewall allow 22, 80, 443 only (8000 only during Coolify setup).
 - [ ] **SSH:** key-only login, no password login; `sudo apt install unattended-upgrades` for security updates.
-- [ ] **DNS:** `A` record for the app host (and the Coolify host) → the VM's public IP.
-- [ ] **Coolify** installed, admin account with a strong password + 2FA, instance domain set, port 8000 closed afterwards.
+- [x] **DNS:** `A` record for the app host (and the Coolify host) → the VM's public IP.
+- [x] **Coolify** installed, admin account with a strong password + 2FA, instance domain set, port 8000 closed afterwards.
 
 ## 2. Email (Resend), day 1–2
 
@@ -21,6 +21,8 @@ Everything here needs a person: accounts, DNS, legal, or a judgment call. The co
 
 ## 3. Backups, day 2
 
+- [x] **Local backups** running on the VM (off-site S3 copy below still to do).
+
 - [ ] **Bucket:** private bucket on Oracle Object Storage (or R2/B2), a key limited to that bucket → `S3_*` variables.
 - [ ] `BACKUP_PASSPHRASE` generated and **saved in a password manager** (and with a second trusted person). Without it, backups are useless.
 - [ ] After the first deploy: run `/jobs/entrypoint.sh backup` in the jobs container, then `restore --list` shows it in the bucket.
@@ -29,12 +31,12 @@ Everything here needs a person: accounts, DNS, legal, or a judgment call. The co
 
 ## 4. Deploy and configure
 
-- [ ] Coolify resource from the repo (Docker Compose build pack), domain on the `app` service, all REQUIRED variables set (see `.env.example`).
+- [x] Coolify resource from the repo (Docker Compose build pack), domain on the `app` service, all REQUIRED variables set (see `.env.example`).
 - [ ] `ADMIN_EMAILS` = your address; sign in and confirm you land on `/admin`.
 - [ ] `PUBLIC_CONTACT_EMAIL` = a **monitored** inbox (shown on Privacy, Terms, Security, Delete pages). Someone must answer it, including deletion requests.
 - [ ] `ADMIN_NOTIFY_EMAIL` for pilot requests (or leave empty = all admins).
 - [ ] `APP_TIMEZONE` set to where most members live (it decides "today" and when jobs run).
-- [ ] `/api/health` returns `{"ok":true}`; Coolify shows app, db and jobs healthy.
+- [x] `/api/health` returns `{"ok":true}`; Coolify shows app, db and jobs healthy.
 - [ ] Check the security headers once on the live domain (e.g. securityheaders.com) and that `http://` redirects to `https://`.
 - [ ] Check the jobs log the morning after: one `[backup] … done` and one `[reminders] …` line.
 - [ ] Optional: an uptime monitor on `/api/health` (UptimeRobot or Uptime Kuma free) that emails you.

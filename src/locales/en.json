@@ -136,7 +136,10 @@
     "addedFlash": "Your hours were saved.",
     "deletedFlash": "The entry was deleted.",
     "reportLink": "Make a report for {month}",
-    "behindHelp": "You are behind. You can still catch up. If you can't, ask your caseworker or a local helper about exemptions."
+    "behindHelp": "You are behind. You can still catch up. If you can't, ask your caseworker or a local helper about exemptions.",
+    "incomeTitle": "Your pay may already meet the rule",
+    "incomeBody": "You told us you earn $580 or more a month from work. That can meet the rule by itself, so don't worry about the hours goal — keep your pay stubs as proof, and keep logging hours if you like.",
+    "renewalLine": "Your renewal month is {month}. Your state may check your hours and pay then, so keep your proof ready."
   },
   "status": {
     "on_track": "On track",
@@ -309,7 +312,14 @@
     "whoLooked": "Who looked at your info",
     "whoLookedNone": "No navigator has looked at your info.",
     "whoLookedRow": "{date}: a navigator at {org} {action}",
-    "historyAdded": "Added by a navigator"
+    "historyAdded": "Added by a navigator",
+    "incomeLabel": "Do you earn $580 or more a month from work?",
+    "incomeHint": "Earning $580 or more a month from work can meet the rule by itself. We use this only to show you the right messages.",
+    "incomeYes": "Yes, $580 or more a month",
+    "incomeNo": "No, or not every month",
+    "renewalLabel": "Renewal month",
+    "renewalHint": "The month your state checks your coverage again each year.",
+    "renewalUnknown": "I don't know"
   },
   "navigator": {
     "noOrg": "You are not linked to an organization yet. Ask an admin to add you.",
@@ -351,7 +361,8 @@
       "weekly_cap": "Not sent: this member already got 3 reminders this week.",
       "already_today": "Not sent: this member already got a reminder today.",
       "submitted": "Not sent: this month is already marked as sent to the state.",
-      "failed": "We could not send the reminder. Please try again later."
+      "failed": "We could not send the reminder. Please try again later.",
+      "exempt": "Not sent: this member has a claimed exemption or meets the rule by income, so deadline alerts are off."
     },
     "logTitle": "Log hours for this member",
     "logHint": "Use this when the member tells you their hours. The entry is marked \"entered by navigator\" for them and on their proof packet.",
@@ -512,7 +523,7 @@
     "exemptTitle": "Do any of these apply to you?",
     "exemptIntro": "Some people do not have to meet the hours rule. Check any that are true. We do not ask for health details.",
     "exemptNone": "None of these apply to me",
-    "exemptHelp": "Not sure? Leave it blank. You can add this later.",
+    "exemptHelp": "Not sure? Check \"None of these apply to me\" for now. You can add an exemption later.",
     "exemptError": "Check at least one box, or check \"None of these apply to me\".",
     "exempt": {
       "pregnancy": "I am pregnant or had a baby in the last few months",
@@ -531,7 +542,15 @@
     "projectionShort": "At {weekly} hours a week, you'd get about {monthly} hours a month. That is about {short} hours short. Try to add about {perWeek} more hours a week.",
     "exemptNote": "You said an exemption may apply. Only your state can decide. Keep tracking your hours until your state tells you that you are exempt.",
     "stateNote": "Check the rules for {state} with your state Medicaid or SNAP office.",
-    "dismiss": "Got it"
+    "dismiss": "Got it",
+    "incomeTitle": "Do you earn $580 or more a month from work?",
+    "incomeHint": "Earning $580 or more a month from work can meet the rule by itself, even with fewer hours. Your best guess is fine — you can change this later in Settings.",
+    "incomeYes": "Yes, I earn $580 or more a month",
+    "incomeNo": "No, or not every month",
+    "incomeError": "Please pick yes or no.",
+    "renewalLabel": "When is your renewal month?",
+    "renewalHint": "The month your state checks your coverage again each year. If you don't know, leave it as \"I don't know\" — you can add it later in Settings.",
+    "renewalUnknown": "I don't know"
   },
   "ring": {
     "label": "{hours} of {target} hours this month",
@@ -629,7 +648,15 @@
     "appendixSkipped": "{count} file(s) could not be added to this PDF. The originals are saved in KeepCover.",
     "page": "Page {n} of {total}",
     "totalShort": "Total",
-    "navigatorEntered": "[Entered by navigator]"
+    "navigatorEntered": "[Entered by navigator]",
+    "incomeAttestation": "Member statement: I earn $580 or more per month from work. Pay stubs can be provided as proof."
+  },
+  "stateRules": {
+    "enforcing": "{state} starts enforcing the hours rule on January 1, 2027. If you do not meet the rule or have an exemption, your coverage could stop. Keep tracking your hours here.",
+    "californiaGrace": "California is not denying coverage for the hours rule through June 30, 2027. You have time to get ready — tracking your hours now still helps.",
+    "notRequired": "{state} may not require these hours. Check with your state to be sure. You can still track your hours here if it helps.",
+    "moreTime": "Your state has more time before this rule is enforced. Check with {state} for its start date. Tracking your hours now still helps you get ready.",
+    "disclaimer": "Rules can change. Always confirm with your state Medicaid or SNAP office."
   },
   "states": {
     "AL": "Alabama",
