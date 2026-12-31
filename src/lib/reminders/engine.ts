@@ -6,7 +6,7 @@ import { monthOf, todayISO } from "@/lib/dates";
 import { syncDeadline } from "@/lib/deadlines";
 import { env } from "@/lib/env";
 import { deliverEmail, deliverText, type DeliveryOutcome } from "./deliver";
-import { AT_RISK_TYPES, decideReminder, type ReminderKind } from "./rules";
+import { AT_RISK_TYPES, WEEKLY_CAP, decideReminder, remindersInLastWeek, type ReminderKind } from "./rules";
 import { helperAlert, memberReminder, type ReminderFacts } from "./templates";
 import { maskEmail, newReplyToken, replyAddress, stopToken } from "./tokens";
 
@@ -178,4 +178,57 @@ export async function runReminders(opts: RunOptions = {}) {
   };
   console.info(`[reminders] ${JSON.stringify(summary)}`);
   return { ...summary, items };
+}
+
+export type ManualResult = "sent" | "opted_out" | "weekly_cap" | "already_today" | "submitted" | "failed";
+
+/**
+ * "Send reminder now" from a navigator. Same message, channels and logging as
+ * the daily job, and the same limits: never to someone who opted out, never a
+ * 4th reminder in 7 days, at most one manual reminder a day. Helpers are not
+ * copied on manual reminders.
+ */
+export async function sendReminderNow(userId: string, now = new Date()): Promise<{ result: ManualResult; type?: ReminderKind }> {
+  const today = todayISO(now);
+  const month = monthOf(today);
+  const [{ deadline, total, pace }, history, user] = await Promise.all([
+    syncDeadline(userId, month),
+    prisma.reminderLog.findMany({
+      where: { userId, recipient: "member", status: { in: ["sent", "logged"] }, sentAt: { gte: new Date(now.getTime() - 8 * 86_400_000) } },
+      select: { type: true, month: true, eventKey: true, sentAt: true },
+    }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, phone: true, preferredLanguage: true, remindersEnabled: true, smsRemindersEnabled: true, replyToken: true },
+    }),
+  ]);
+  if (!user?.remindersEnabled) return { result: "opted_out" };
+  if (deadline.status === "submitted") return { result: "submitted" };
+  if (history.some((h) => h.sentAt.toISOString().slice(0, 10) === today || h.eventKey?.endsWith(`${today}:n`))) {
+    return { result: "already_today" };
+  }
+  if (remindersInLastWeek(history, now) >= WEEKLY_CAP) return { result: "weekly_cap" };
+
+  const dueDay = deadline.dueDate.toISOString().slice(0, 10);
+  const daysUntilDue = Math.round((Date.parse(`${dueDay}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  const type: ReminderKind =
+    total >= deadline.requiredHours ? "goal_met" : daysUntilDue <= 2 ? "deadline_2" : daysUntilDue <= 7 ? "deadline_7" : "nudge";
+  const meta = { userId, type, month, eventKey: `${month}:${type}:${today}:n` } as const;
+  const facts: ReminderFacts = {
+    locale: user.preferredLanguage,
+    month,
+    total,
+    target: deadline.requiredHours,
+    remaining: pace.remaining,
+    perWeek: pace.perWeek,
+    daysUntilDue,
+  };
+  const reply = user.replyToken ? replyAddress(user.replyToken) : null;
+  const stop = stopLinks("m", userId);
+  const content = memberReminder(type, facts, { appUrl: env.appUrl, stopUrl: stop.page, repliesEnabled: !!reply });
+  const outcomes = [
+    await deliverEmail(meta, user.email, user.preferredLanguage, content.email, { replyTo: reply, oneClickStopUrl: stop.oneClick }),
+  ];
+  if (user.smsRemindersEnabled && user.phone) outcomes.push(await deliverText(meta, "sms", user.phone, content.sms));
+  return { result: outcomes.some((o) => o.status === "sent" || o.status === "logged") ? "sent" : "failed", type };
 }

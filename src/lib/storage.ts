@@ -1,5 +1,5 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { env } from "@/lib/env";
@@ -94,6 +94,29 @@ export async function deleteUserUploads(userId: string): Promise<void> {
   await rm(path.join(root(), userId), { recursive: true, force: true });
 }
 
-export function fileUrl(key: string): string {
-  return `/api/files/${key}`;
+/** How long a signed file link works. Long enough for a page left open; short enough that a copied link soon dies. */
+export const FILE_URL_TTL_SECONDS = 60 * 60;
+
+function fileSig(key: string, viewerId: string, exp: number): string {
+  const secret = process.env.NEXTAUTH_SECRET;
+  if (!secret) throw new Error("Missing required environment variable: NEXTAUTH_SECRET");
+  return createHmac("sha256", secret).update(`kc-file:${key}:${viewerId}:${exp}`).digest("base64url");
+}
+
+/**
+ * A signed, expiring link to a proof file for one viewer. The file route
+ * checks the signature AND the viewer's session AND their right to see it,
+ * so a copied link is useless to anyone else and stops working after an hour.
+ */
+export function fileUrl(key: string, viewerId: string, now = Date.now()): string {
+  const exp = Math.floor(now / 1000) + FILE_URL_TTL_SECONDS;
+  return `/api/files/${key}?exp=${exp}&sig=${fileSig(key, viewerId, exp)}`;
+}
+
+export function verifyFileUrl(key: string, viewerId: string, exp: string | null, sig: string | null, now = Date.now()): "ok" | "expired" | "bad" {
+  if (!exp || !sig || !/^\d{9,11}$/.test(exp)) return "bad";
+  const expected = Buffer.from(fileSig(key, viewerId, Number(exp)));
+  const given = Buffer.from(sig);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return "bad";
+  return Number(exp) * 1000 < now ? "expired" : "ok";
 }

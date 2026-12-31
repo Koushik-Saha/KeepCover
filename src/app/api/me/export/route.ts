@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { limit } from "@/lib/rate-limit";
+import { notCrossSite } from "@/lib/same-origin";
 import { getCurrentUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 /** Everything KeepCover stores about the signed-in user, as JSON. */
-export async function GET() {
+export async function GET(req: Request) {
+  if (!notCrossSite(req)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!limit("export", user.id)) return NextResponse.json({ error: "too many requests" }, { status: 429 });
 
   const data = await prisma.user.findUnique({
     where: { id: user.id },

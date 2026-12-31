@@ -1,31 +1,106 @@
-# Self-hosted run with Docker Compose (Coolify can use this file directly).
-# Uses Neon via DATABASE_URL/DIRECT_URL from your .env by default.
-# For a fully local database instead, start with:  docker compose --profile localdb up
-services:
-  app:
-    build: .
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
-    env_file: .env
-    environment:
-      UPLOAD_DIR: /app/uploads
-    volumes:
-      - keepcover_uploads:/app/uploads
+# KeepCover: app + Postgres + jobs (daily backups and reminders).
+# Works with Coolify (Docker Compose build pack) and plain `docker compose`.
+# Every ${VAR} below is read from the environment or a .env file next to
+# this file; Coolify lists them on the app's "Environment Variables" page.
+# Required values use ${VAR:?...} so a missing one stops the deploy early.
 
+services:
   db:
-    profiles: ["localdb"]
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: keepcover
-      POSTGRES_PASSWORD: keepcover
       POSTGRES_DB: keepcover
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD (letters and numbers only, e.g. openssl rand -hex 24)}
     volumes:
       - keepcover_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keepcover -d keepcover"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # No ports: the database is reachable only from the app and jobs containers.
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://keepcover:${POSTGRES_PASSWORD}@db:5432/keepcover
+      DIRECT_URL: postgresql://keepcover:${POSTGRES_PASSWORD}@db:5432/keepcover
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?set NEXTAUTH_URL to your public https URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?set NEXTAUTH_SECRET (openssl rand -base64 32)}
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-resend}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET (openssl rand -hex 24)}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      ADMIN_NOTIFY_EMAIL: ${ADMIN_NOTIFY_EMAIL:-}
+      PUBLIC_CONTACT_EMAIL: ${PUBLIC_CONTACT_EMAIL:-}
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/New_York}
+      REMINDER_MAX_PER_RUN: ${REMINDER_MAX_PER_RUN:-80}
+      SMS_PROVIDER: ${SMS_PROVIDER:-log}
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-off}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
+      TWILIO_MESSAGING_SERVICE_SID: ${TWILIO_MESSAGING_SERVICE_SID:-}
+      TWILIO_WHATSAPP_FROM: ${TWILIO_WHATSAPP_FROM:-}
+      REPLY_EMAIL_DOMAIN: ${REPLY_EMAIL_DOMAIN:-}
+      INBOUND_EMAIL_SECRET: ${INBOUND_EMAIL_SECRET:-}
+      PLAUSIBLE_SRC: ${PLAUSIBLE_SRC:-}
+      PLAUSIBLE_DOMAIN: ${PLAUSIBLE_DOMAIN:-}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - keepcover_uploads:/app/uploads
+    # Bound to localhost only: put Coolify's proxy (or Caddy/nginx) in front for HTTPS.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+  jobs:
+    build:
+      context: ./docker/jobs
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: ${APP_TIMEZONE:-America/New_York}
+      DATABASE_URL: postgresql://keepcover:${POSTGRES_PASSWORD}@db:5432/keepcover
+      CRON_SECRET: ${CRON_SECRET}
+      APP_INTERNAL_URL: http://app:3000
+      UPLOAD_DIR: /uploads
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE (openssl rand -base64 32) and store it somewhere safe}
+      BACKUP_SCHEDULE: ${BACKUP_SCHEDULE:-0 3 * * *}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_LOCAL_DAYS: ${BACKUP_LOCAL_DAYS:-7}
+      BACKUP_UPLOADS: ${BACKUP_UPLOADS:-true}
+      BACKUP_ON_START: ${BACKUP_ON_START:-false}
+      REMINDERS_ENABLED: ${REMINDERS_ENABLED:-true}
+      REMINDER_SCHEDULE: ${REMINDER_SCHEDULE:-0 10 * * *}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_PREFIX: ${S3_PREFIX:-keepcover}
+      S3_PROVIDER: ${S3_PROVIDER:-Other}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+    volumes:
+      - keepcover_uploads:/uploads
+      - keepcover_backups:/backups
 
 volumes:
-  keepcover_uploads:
   keepcover_pg:
+  keepcover_uploads:
+  keepcover_backups:

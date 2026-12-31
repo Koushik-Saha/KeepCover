@@ -3,12 +3,14 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { isLocale, LOCALE_COOKIE } from "@/lib/i18n/config";
+import { LOCALE_COOKIE } from "@/lib/i18n/config";
+import { parseForm, schemas } from "@/lib/schemas";
 import { getCurrentUser } from "@/lib/session";
 
 export async function setLocaleAction(formData: FormData) {
-  const locale = formData.get("locale");
-  if (!isLocale(locale)) return;
+  const r = parseForm(schemas.setLocale, formData);
+  if (!r.ok) return;
+  const { locale } = r.data;
   (await cookies()).set(LOCALE_COOKIE, locale, {
     path: "/",
     maxAge: 60 * 60 * 24 * 365,

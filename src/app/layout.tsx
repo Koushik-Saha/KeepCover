@@ -5,13 +5,19 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getI18n } from "@/lib/i18n/server";
 import { getCurrentUser } from "@/lib/session";
+import { siteUrl } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getI18n();
+  const { t, locale } = await getI18n();
   return {
+    metadataBase: siteUrl(),
     title: { default: t("meta.title"), template: `%s · ${t("common.appName")}` },
     description: t("meta.description"),
+    applicationName: "KeepCover",
     robots: { index: true, follow: true },
+    openGraph: { type: "website", siteName: "KeepCover", locale: locale === "es" ? "es_US" : "en_US" },
+    twitter: { card: "summary_large_image" },
+    formatDetection: { telephone: false },
   };
 }
 

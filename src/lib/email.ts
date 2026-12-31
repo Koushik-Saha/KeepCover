@@ -1,4 +1,7 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { env } from "@/lib/env";
 
 export type EmailMessage = {
@@ -24,7 +27,18 @@ export function escapeHtml(value: string): string {
  * With EMAIL_TRANSPORT=console the message is printed to the server log
  * instead — for local development only.
  */
-export async function sendEmail(message: EmailMessage): Promise<{ transport: "resend" | "console"; id?: string }> {
+export async function sendEmail(message: EmailMessage): Promise<{ transport: "resend" | "console" | "file"; id?: string }> {
+  if (env.emailTransport === "file") {
+    // Test runs only: each email becomes a JSON file the end-to-end tests read.
+    if (process.env.NODE_ENV === "production" && !process.env.E2E) {
+      console.warn("[email] EMAIL_TRANSPORT=file — emails are written to disk, NOT delivered.");
+    }
+    const dir = path.resolve(env.emailOutboxDir);
+    await mkdir(dir, { recursive: true });
+    const id = `${Date.now()}-${randomUUID()}`;
+    await writeFile(path.join(dir, `${id}.json`), JSON.stringify({ ...message, at: new Date().toISOString() }));
+    return { transport: "file", id };
+  }
   if (env.emailTransport === "console") {
     if (process.env.NODE_ENV === "production") {
       console.warn("[email] EMAIL_TRANSPORT=console in production — emails are NOT being delivered.");

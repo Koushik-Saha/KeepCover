@@ -34,7 +34,7 @@ export default async function EditHoursPage({ params }: { params: Promise<{ id: 
             category: entry.category,
             note: entry.note ?? "",
             hasProof: !!entry.proofFileUrl,
-            proofUrl: entry.proofFileUrl ? fileUrl(entry.proofFileUrl) : undefined,
+            proofUrl: entry.proofFileUrl ? fileUrl(entry.proofFileUrl, user.id) : undefined,
           }}
         />
       </div>

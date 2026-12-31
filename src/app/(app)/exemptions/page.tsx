@@ -16,6 +16,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   duplicate: "wallet.alreadyHave",
   fileType: "hours.errors.fileType",
   fileSize: "hours.errors.fileSize",
+  rate: "hours.errors.rate",
 };
 
 function Check({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
@@ -88,7 +89,7 @@ export default async function ExemptionWalletPage({
                   <span className="font-semibold">{t("wallet.whatDocLabel")}</span> {t(`wallet.whatDoc.${x.type}`)}
                 </p>
               ) : (
-                <a href={fileUrl(x.documentUrl)} target="_blank" rel="noopener" className="btn-link mt-2">
+                <a href={fileUrl(x.documentUrl, user.id)} target="_blank" rel="noopener" className="btn-link mt-2">
                   <span aria-hidden="true">📎</span>&nbsp;{t("common.viewProof")}
                 </a>
               )}

@@ -8,14 +8,13 @@ import { getI18n } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { requireUser } from "@/lib/session";
 import { STATE_CODES } from "@/lib/state-rules";
-import { formatDay } from "@/lib/dates";
+import { appTimeZone, formatDay } from "@/lib/dates";
 import { smsIsLive } from "@/lib/reminders/providers";
 import { replyDomain } from "@/lib/reminders/tokens";
 import {
   addHelperAction,
   removeHelperAction,
   saveRemindersAction,
-  deleteAccountAction,
   joinOrgAction,
   leaveOrgAction,
   saveSettingsAction,
@@ -39,7 +38,7 @@ export default async function SettingsPage({
   const user = await requireUser();
   const { t, intl } = await getI18n();
   const params = await searchParams;
-  const [orgs, consent, prefs, helper, recent] = await Promise.all([
+  const [orgs, consent, prefs, helper, recent, looked] = await Promise.all([
     prisma.organization.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, type: true } }),
     getActiveConsent(user.id),
     prisma.user.findUnique({ where: { id: user.id }, select: { remindersEnabled: true, smsRemindersEnabled: true } }),
@@ -49,6 +48,12 @@ export default async function SettingsPage({
       orderBy: { sentAt: "desc" },
       take: 5,
       select: { id: true, type: true, channel: true, sentAt: true },
+    }),
+    prisma.auditLog.findMany({
+      where: { memberId: user.id, actorId: { not: user.id } },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      select: { id: true, action: true, createdAt: true, organization: { select: { name: true } } },
     }),
   ]);
   const helperError = params.helperError && /^[a-zA-Z]+$/.test(params.helperError) ? params.helperError : null;
@@ -288,6 +293,25 @@ export default async function SettingsPage({
               <p className="mt-2">{t("settings.consentNeedsOrg")}</p>
             )}
           </section>
+
+          <section id="who-looked" className="card" aria-labelledby="looked-heading">
+            <h2 id="looked-heading">{t("settings.whoLooked")}</h2>
+            {looked.length === 0 ? (
+              <p className="mt-2 text-ink-muted">{t("settings.whoLookedNone")}</p>
+            ) : (
+              <ul className="mt-2 space-y-1">
+                {looked.map((a) => (
+                  <li key={a.id}>
+                    {t("settings.whoLookedRow", {
+                      date: formatDay(a.createdAt, intl, { timeZone: appTimeZone() }),
+                      org: a.organization?.name ?? "—",
+                      action: t(`audit.${a.action}` as MessageKey),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </>
       ) : null}
 
@@ -296,22 +320,10 @@ export default async function SettingsPage({
         <a href="/api/me/export" className="btn-secondary mt-3 w-full" download>
           {t("settings.dataExport")}
         </a>
-        <details className="mt-4" open={params.error === "delete"}>
-          <summary className="btn-link cursor-pointer text-danger-700">{t("settings.dataDelete")}</summary>
-          <form action={deleteAccountAction} className="mt-3">
-            <p className="mb-3">{t("settings.dataDeleteHint")}</p>
-            <Field
-              id="confirm"
-              label={t("settings.dataDeleteConfirm")}
-              error={params.error === "delete" ? t("settings.dataDeleteMismatch") : undefined}
-            >
-              <input id="confirm" name="confirm" autoComplete="off" autoCapitalize="characters" className="input" />
-            </Field>
-            <SubmitButton variant="danger" className="w-full">
-              {t("settings.dataDeleteButton")}
-            </SubmitButton>
-          </form>
-        </details>
+        <p className="mt-4 text-ink-muted">{t("settings.dataDeleteHint")}</p>
+        <Link href="/delete-data?confirm=1#confirm-h" className="btn-danger mt-2 w-full">
+          {t("settings.dataDelete")}
+        </Link>
       </section>
     </div>
   );

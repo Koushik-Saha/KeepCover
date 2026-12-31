@@ -1,7 +1,8 @@
 import "server-only";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import type { Exemption, HourCategory, HourEntry } from "@prisma/client";
+import type { Exemption, HourEntry } from "@prisma/client";
 import { formatDay, formatHours, formatMonth, type MonthKey } from "@/lib/dates";
+import { hoursByCategory, totalHours } from "@/lib/hours";
 import type { Translator } from "@/lib/i18n/translate";
 import { parseKey, readUpload } from "@/lib/storage";
 
@@ -33,13 +34,12 @@ const MUTED = rgb(0.29, 0.33, 0.31);
 const BRAND = rgb(0.043, 0.337, 0.259);
 const RULE = rgb(0.78, 0.8, 0.79);
 const ZEBRA = rgb(0.95, 0.965, 0.96);
-const CATEGORY_ORDER: HourCategory[] = ["work", "volunteering", "education", "caregiving", "other"];
 const MAX_APPENDIX_BYTES = 40 * 1024 * 1024;
 const MAX_PAGES_PER_PDF = 5;
 
 type Fonts = { regular: PDFFont; bold: PDFFont };
 
-function makeSanitizer(font: PDFFont) {
+export function makeSanitizer(font: PDFFont) {
   const cache = new Map<string, string>();
   return (text: string): string =>
     Array.from(text.replace(/[\r\n\t]+/g, " "))
@@ -59,7 +59,7 @@ function makeSanitizer(font: PDFFont) {
       .replace(/ {2,}/g, " ");
 }
 
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+export function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let line = "";
@@ -229,7 +229,7 @@ export async function buildPacket(input: PacketInput): Promise<Uint8Array> {
   w.y -= 8;
 
   // ---- Summary boxes ----
-  const total = input.entries.reduce((s, e) => s + e.hours, 0);
+  const total = totalHours(input.entries);
   const boxes: [string, string][] = [
     [t("packet.total"), formatHours(total, intl)],
     [t("packet.target"), String(input.target)],
@@ -248,9 +248,7 @@ export async function buildPacket(input: PacketInput): Promise<Uint8Array> {
   w.y -= boxH + 20;
 
   // ---- Hours by type ----
-  const byCat = CATEGORY_ORDER.map((c) => [c, input.entries.filter((e) => e.category === c).reduce((s, e) => s + e.hours, 0)] as const).filter(
-    ([, h]) => h > 0,
-  );
+  const byCat = hoursByCategory(input.entries).map((r) => [r.category, r.hours] as const);
   if (byCat.length) {
     w.heading(t("packet.byCategory"));
     w.table(
@@ -277,7 +275,7 @@ export async function buildPacket(input: PacketInput): Promise<Uint8Array> {
         day(e.date),
         t(`categories.${e.category}`),
         formatHours(e.hours, intl),
-        e.note ?? "",
+        e.enteredById ? [t("packet.navigatorEntered"), e.note].filter(Boolean).join(" ") : (e.note ?? ""),
         e.proofFileUrl ? t("packet.attached") : "—",
       ]),
       { totalRow: [t("packet.totalShort"), "", formatHours(total, intl), "", ""] },

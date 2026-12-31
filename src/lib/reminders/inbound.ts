@@ -10,7 +10,7 @@ import { monthTotals } from "@/lib/deadlines";
 import { createEntry } from "@/lib/entries";
 import { getMessages, intlLocale, type Locale } from "@/lib/i18n/config";
 import { createTranslator, type MessageKey } from "@/lib/i18n/translate";
-import { rateLimit } from "@/lib/rate-limit";
+import { limit } from "@/lib/rate-limit";
 import { parseReply } from "@/lib/reply-parser";
 
 export type ReplyText = { subject: string; heading: string; lines: string[] };
@@ -43,7 +43,7 @@ export async function processReply(opts: {
 
   let result: ProcessResult;
   // Mail loops and floods: 20 replies an hour is far more than a person sends.
-  if (!rateLimit(`inbound:${user.id}`, 20, 60 * 60 * 1000)) {
+  if (!limit("inbound", user.id)) {
     result = { outcome: "rejected", entriesCreated: 0, reply: null };
   } else {
     result = await act(user, opts);

@@ -43,7 +43,8 @@ export interface MessageProvider {
 class EmailProvider implements MessageProvider {
   readonly channel = "email" as const;
   get name() {
-    return process.env.EMAIL_TRANSPORT === "console" ? "console" : "resend";
+    const t = process.env.EMAIL_TRANSPORT;
+    return t === "console" || t === "file" ? t : "resend";
   }
   async send(m: OutboundMessage): Promise<DeliveryResult> {
     const r = await sendEmail({
@@ -54,8 +55,8 @@ class EmailProvider implements MessageProvider {
       replyTo: m.replyTo,
       headers: m.headers,
     });
-    return r.transport === "console"
-      ? { status: "logged", provider: "console" }
+    return r.transport !== "resend"
+      ? { status: "logged", provider: r.transport }
       : { status: "sent", provider: "resend", providerId: r.id };
   }
 }

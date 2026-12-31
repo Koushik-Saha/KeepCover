@@ -5,16 +5,14 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getActiveConsent, revokeConsent } from "@/lib/access";
 import { prisma } from "@/lib/db";
-import { isLocale, LOCALE_COOKIE } from "@/lib/i18n/config";
+import { LOCALE_COOKIE, type Locale } from "@/lib/i18n/config";
 import { requireUser } from "@/lib/session";
 import { deleteUserUploads } from "@/lib/storage";
-import { normalizePhone } from "@/lib/validation";
 import { currentMonth } from "@/lib/dates";
 import { syncDeadline } from "@/lib/deadlines";
-import { isStateCode, monthlyTargetFor, type StateCode } from "@/lib/state-rules";
-import { isLocale as isLang } from "@/lib/i18n/config";
-import { isValidEmail } from "@/lib/validation";
-import { rateLimit } from "@/lib/rate-limit";
+import { monthlyTargetFor, type StateCode } from "@/lib/state-rules";
+import { limit } from "@/lib/rate-limit";
+import { parseForm, schemas } from "@/lib/schemas";
 import { env } from "@/lib/env";
 import { deliverEmail } from "@/lib/reminders/deliver";
 import { stopLinks } from "@/lib/reminders/engine";
@@ -23,21 +21,12 @@ import { todayISO, monthOf } from "@/lib/dates";
 
 export async function saveSettingsAction(formData: FormData) {
   const user = await requireUser();
-  const phoneRaw = String(formData.get("phone") ?? "").trim();
-  const language = formData.get("language");
-  const name = String(formData.get("name") ?? "").trim().slice(0, 100);
-  const state = String(formData.get("state") ?? "");
-  const weeklyRaw = String(formData.get("weeklyHours") ?? "").trim().replace(",", ".");
-  const weekly = weeklyRaw === "" ? null : Number(weeklyRaw);
-
-  let phone: string | null = null;
-  if (phoneRaw) {
-    phone = normalizePhone(phoneRaw);
-    if (!phone) redirect("/settings?error=phone");
-  }
-
-  if (weekly !== null && (!Number.isFinite(weekly) || weekly < 0 || weekly > 100)) redirect("/settings?error=weekly");
-  const stateChanged = isStateCode(state) && state !== user.state;
+  const r = parseForm(schemas.settings, formData);
+  if (!r.ok) redirect(`/settings?error=${r.field === "phone" ? "phone" : "weekly"}`);
+  const { phone, name, weeklyHours: weekly } = r.data;
+  const state = r.data.state as StateCode | "";
+  const language = r.data.language as Locale | "";
+  const stateChanged = !!state && state !== user.state;
 
   await prisma.user.update({
     where: { id: user.id },
@@ -47,8 +36,8 @@ export async function saveSettingsAction(formData: FormData) {
       ...(phone ? {} : { smsRemindersEnabled: false }),
       name: name || null,
       usualWeeklyHours: weekly,
-      ...(isStateCode(state) ? { state, monthlyTarget: monthlyTargetFor(state) } : {}),
-      ...(isLocale(language) ? { preferredLanguage: language } : {}),
+      ...(state ? { state, monthlyTarget: monthlyTargetFor(state) } : {}),
+      ...(language ? { preferredLanguage: language } : {}),
     },
   });
   if (stateChanged) {
@@ -58,7 +47,7 @@ export async function saveSettingsAction(formData: FormData) {
     });
     await syncDeadline(user.id);
   }
-  if (isLocale(language)) {
+  if (language) {
     (await cookies()).set(LOCALE_COOKIE, language, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
   }
   revalidatePath("/", "layout");
@@ -67,7 +56,11 @@ export async function saveSettingsAction(formData: FormData) {
 
 export async function joinOrgAction(formData: FormData) {
   const user = await requireUser();
-  const organizationId = String(formData.get("organizationId") ?? "");
+  // Navigators/admins are placed in an org by an admin only — never self-serve,
+  // or a navigator could move themselves into another org and see its members.
+  if (user.role !== "member") redirect("/settings");
+  const r = parseForm(schemas.joinOrg, formData);
+  const organizationId = r.ok ? r.data.organizationId : "";
   const org = organizationId ? await prisma.organization.findUnique({ where: { id: organizationId } }) : null;
   if (!org) redirect("/settings#org");
 
@@ -86,6 +79,7 @@ export async function joinOrgAction(formData: FormData) {
 
 export async function leaveOrgAction() {
   const user = await requireUser();
+  if (user.role !== "member") redirect("/settings");
   await revokeConsent(user.id);
   await prisma.membership.deleteMany({ where: { userId: user.id } });
   revalidatePath("/settings");
@@ -94,7 +88,9 @@ export async function leaveOrgAction() {
 
 export async function setConsentAction(formData: FormData) {
   const user = await requireUser();
-  const grant = formData.get("grant") === "1";
+  if (user.role !== "member") redirect("/settings");
+  const r = parseForm(schemas.consent, formData);
+  const grant = r.ok && r.data.grant;
   if (grant) {
     const orgId = user.membership?.organizationId;
     if (!orgId) redirect("/settings#consent");
@@ -114,20 +110,23 @@ export async function setConsentAction(formData: FormData) {
 
 export async function deleteAccountAction(formData: FormData) {
   const user = await requireUser();
-  if (String(formData.get("confirm") ?? "") !== "DELETE") redirect("/settings?error=delete#data");
+  // Admins are removed by another admin, so an org is never left without one by accident.
+  if (user.role === "admin") redirect("/delete-data");
+  if (!parseForm(schemas.deleteAccount, formData).ok) redirect("/delete-data?confirm=1");
   await deleteUserUploads(user.id);
-  // Cascades remove entries, exemptions, deadlines, reminders, consents, sessions.
+  // Cascades remove entries, exemptions, deadlines, reminders, helpers, consents, sessions.
   await prisma.user.delete({ where: { id: user.id } });
   (await cookies()).delete("next-auth.session-token");
   (await cookies()).delete("__Secure-next-auth.session-token");
-  redirect("/");
+  redirect("/delete-data?done=1");
 }
 
 /** Reminder switches. Saved immediately, so turning reminders off stops the very next run. */
 export async function saveRemindersAction(formData: FormData) {
   const user = await requireUser();
-  const remindersEnabled = formData.get("reminders") === "on";
-  const sms = formData.get("sms") === "on";
+  const r = parseForm(schemas.reminders, formData);
+  const remindersEnabled = r.ok && r.data.reminders;
+  const sms = r.ok && r.data.sms;
   await prisma.user.update({
     where: { id: user.id },
     data: { remindersEnabled, smsRemindersEnabled: remindersEnabled && sms && !!user.phone },
@@ -140,20 +139,17 @@ export async function saveRemindersAction(formData: FormData) {
 export async function addHelperAction(formData: FormData) {
   const user = await requireUser();
   if (user.role !== "member") redirect("/settings");
-  const name = String(formData.get("helperName") ?? "").trim().slice(0, 60);
-  const email = String(formData.get("helperEmail") ?? "").trim().toLowerCase();
-  const memberLabel = String(formData.get("memberLabel") ?? "").trim().slice(0, 60);
-  const language = formData.get("helperLanguage");
-  const consent = formData.get("helperConsent") === "on";
-
   const fail = (key: string) => redirect(`/settings?helperError=${key}#helper`);
-  if (!name) fail("name");
-  if (!isValidEmail(email)) fail("email");
+  const r = parseForm(schemas.addHelper, formData);
+  if (!r.ok) {
+    const byField: Record<string, string> = { helperName: "name", helperEmail: "email", memberLabel: "memberLabel", helperConsent: "consent" };
+    return fail(byField[r.field] ?? "name");
+  }
+  const { helperName: name, helperEmail: email, memberLabel } = r.data;
+  const language = r.data.helperLanguage as Locale | "";
   if (email === user.email.toLowerCase()) fail("self");
-  if (!memberLabel) fail("memberLabel");
-  if (!consent) fail("consent");
   // Each add sends an email to an address the member typed: keep it from being used to spam.
-  if (!rateLimit(`helper-add:${user.id}`, 3, 24 * 60 * 60 * 1000)) fail("limit");
+  if (!limit("helperAdd", user.id)) fail("limit");
 
   const now = new Date();
   await prisma.trustedHelper.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } });
@@ -163,7 +159,7 @@ export async function addHelperAction(formData: FormData) {
       name,
       email,
       memberLabel,
-      language: isLang(language) ? language : user.preferredLanguage,
+      language: language || user.preferredLanguage,
       consentGivenAt: now,
     },
   });

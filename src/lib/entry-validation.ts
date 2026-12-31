@@ -17,19 +17,25 @@ export type EntryErrorKey =
   | "note"
   | "fileType"
   | "fileSize"
-  | "notFound";
+  | "notFound"
+  | "rate";
 export type EntryErrors = Partial<Record<"date" | "hours" | "category" | "note" | "proof" | "form", EntryErrorKey>>;
 
 export function parseHours(raw: unknown): number {
   return Number(String(raw ?? "").trim().replace(",", "."));
 }
 
-export function validateEntry(input: EntryInput, today: string): EntryErrors {
+/**
+ * `today` is the member's "today". `latest` is the latest allowed date; the
+ * server passes one day more than its own date, because a member's phone can
+ * be in a time zone ahead of APP_TIMEZONE (e.g. Puerto Rico vs. New York).
+ */
+export function validateEntry(input: EntryInput, today: string, latest: string = today): EntryErrors {
   const errors: EntryErrors = {};
   const oneYearAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 366 * 86_400_000).toISOString().slice(0, 10);
 
   if (!isISODay(input.date)) errors.date = "date";
-  else if (input.date > today) errors.date = "future";
+  else if (input.date > (latest > today ? latest : today)) errors.date = "future";
   else if (input.date < oneYearAgo) errors.date = "tooOld";
 
   if (!Number.isFinite(input.hours) || input.hours < 0.25 || input.hours > 24) errors.hours = "hours";

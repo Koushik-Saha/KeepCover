@@ -9,20 +9,12 @@ import { env } from "@/lib/env";
 import { getMessages } from "@/lib/i18n/config";
 import { createTranslator } from "@/lib/i18n/translate";
 import { monthOf, todayISO } from "@/lib/dates";
+import { check, schemas } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
 const MAX_BODY = 64 * 1024;
 const MAX_SKEW_MS = 10 * 60 * 1000;
-
-type InboundEmail = {
-  from: string;
-  to: string;
-  messageId: string;
-  text: string;
-  /** True for auto-replies (Auto-Submitted / out-of-office): never answered. */
-  autoSubmitted?: boolean;
-};
 
 function verify(raw: string, timestamp: string | null, signature: string | null): boolean {
   const secret = process.env.INBOUND_EMAIL_SECRET ?? "";
@@ -50,15 +42,16 @@ export async function POST(req: Request) {
   if (!verify(raw, req.headers.get("x-keepcover-timestamp"), req.headers.get("x-keepcover-signature"))) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  let msg: InboundEmail;
+  let json: unknown;
   try {
-    msg = JSON.parse(raw);
+    json = JSON.parse(raw);
   } catch {
     return NextResponse.json({ error: "bad json" }, { status: 400 });
   }
-  if (typeof msg.from !== "string" || typeof msg.to !== "string" || typeof msg.messageId !== "string" || typeof msg.text !== "string") {
-    return NextResponse.json({ error: "bad payload" }, { status: 400 });
-  }
+  // autoSubmitted = Auto-Submitted / out-of-office: never answered.
+  const parsed = check(schemas.inboundEmail, json);
+  if (!parsed.ok) return NextResponse.json({ error: "bad payload" }, { status: 400 });
+  const msg = parsed.data;
 
   const externalId = inboundId("email", msg.messageId);
   const token = tokenFromAddress(msg.to);

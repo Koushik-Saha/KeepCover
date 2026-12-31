@@ -16,6 +16,8 @@ const ICONS = {
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-4l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z",
   people: "M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19M10 10.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM20 19v-1.5a3.5 3.5 0 0 0-2.5-3.4M15.5 3.6a3.5 3.5 0 0 1 0 6.8",
   shield: "M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6l-7-3Z",
+  qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM14 18h2v2h-2zM18 18h2v2h-2z",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
 };
 
 function itemsFor(role: Role): Item[] {
@@ -23,11 +25,15 @@ function itemsFor(role: Role): Item[] {
     return [
       { href: "/admin", label: "nav.admin", icon: "shield" },
       { href: "/navigator", label: "nav.navigator", icon: "people" },
+      { href: "/navigator/invite", label: "nav.invite", icon: "qr" },
+      { href: "/navigator/stats", label: "nav.stats", icon: "chart" },
       { href: "/settings", label: "nav.more", icon: "settings" },
     ];
   if (role === "navigator")
     return [
       { href: "/navigator", label: "nav.navigator", icon: "people" },
+      { href: "/navigator/invite", label: "nav.invite", icon: "qr" },
+      { href: "/navigator/stats", label: "nav.stats", icon: "chart" },
       { href: "/settings", label: "nav.more", icon: "settings" },
     ];
   return [
@@ -44,7 +50,11 @@ export function BottomNav({ role }: { role: Role }) {
   const { t } = useI18n();
   const items = itemsFor(role);
   const active = (href: string) =>
-    href === "/hours" ? pathname === "/hours" || /^\/hours\/[^/]+\/edit/.test(pathname) : pathname.startsWith(href);
+    href === "/hours"
+      ? pathname === "/hours" || /^\/hours\/[^/]+\/edit/.test(pathname)
+      : href === "/navigator"
+        ? pathname === "/navigator" || pathname.startsWith("/navigator/members")
+        : pathname.startsWith(href);
 
   return (
     <nav

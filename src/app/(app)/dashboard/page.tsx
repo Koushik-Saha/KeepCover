@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Flash } from "@/components/Flash";
 import { ProgressRing } from "@/components/ProgressRing";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -9,6 +10,7 @@ import { getI18n } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { requireUser } from "@/lib/session";
 import { projectMonthly } from "@/lib/state-rules";
+import { getActiveConsent } from "@/lib/access";
 import { toggleSubmittedAction } from "./actions";
 
 export async function generateMetadata() {
@@ -19,9 +21,12 @@ export async function generateMetadata() {
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ saved?: string; deleted?: string; welcome?: string }>;
+  searchParams: Promise<{ saved?: string; deleted?: string; welcome?: string; joined?: string }>;
 }) {
   const user = await requireUser();
+  // Staff have no hours of their own: send them to their home screen.
+  if (user.role === "navigator") redirect("/navigator");
+  if (user.role === "admin") redirect("/admin");
   const { t, intl } = await getI18n();
   const params = await searchParams;
   const month = currentMonth();
@@ -51,9 +56,19 @@ export default async function DashboardPage({
 
   const welcome = params.welcome && user.state ? projectMonthly(user.usualWeeklyHours ?? 0, user.monthlyTarget) : null;
 
+  const org = user.membership?.organization ?? null;
+  const joinedMsg =
+    org && (params.joined || params.welcome)
+      ? (await getActiveConsent(user.id))?.organizationId === org.id
+        ? t("join.joinedSharing", { org: org.name })
+        : params.joined
+          ? t("join.joined", { org: org.name })
+          : null
+      : null;
+
   return (
     <div className="space-y-5">
-      <Flash message={params.saved ? t("dashboard.addedFlash") : params.deleted ? t("dashboard.deletedFlash") : null} />
+      <Flash message={params.saved ? t("dashboard.addedFlash") : params.deleted ? t("dashboard.deletedFlash") : joinedMsg} />
 
       {welcome ? (
         <section className="card border-l-8 border-brand-700" aria-labelledby="welcome-heading">

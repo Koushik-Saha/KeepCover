@@ -5,7 +5,7 @@ import { OnboardingForm } from "./OnboardingForm";
 
 export async function generateMetadata() {
   const { t } = await getI18n();
-  return { title: t("onboarding.title") };
+  return { robots: { index: false }, title: t("onboarding.title") };
 }
 
 export default async function OnboardingPage() {

@@ -1,9 +1,9 @@
-import type { Exemption, HourCategory, HourEntry } from "@prisma/client";
+import type { Exemption, HourEntry } from "@prisma/client";
 import { formatDay, formatHours, formatMonth, type MonthKey } from "@/lib/dates";
 import type { Translator } from "@/lib/i18n/translate";
+import { hoursByCategory, totalHours } from "@/lib/hours";
 import { fileUrl } from "@/lib/storage";
 
-const CATEGORY_ORDER: HourCategory[] = ["work", "volunteering", "education", "caregiving", "other"];
 
 /** Print-friendly month summary, used by members and (read-only) navigators. */
 export function MonthReport({
@@ -15,6 +15,8 @@ export function MonthReport({
   entries,
   exemptions,
   generatedOn,
+  enteredLabel,
+  viewerId,
 }: {
   t: Translator;
   intl: string;
@@ -24,12 +26,13 @@ export function MonthReport({
   entries: HourEntry[];
   exemptions: Exemption[];
   generatedOn: Date;
+  /** Shown on entries a navigator logged for the member. */
+  enteredLabel?: string;
+  /** Who is looking: proof links are signed for this person only. */
+  viewerId: string;
 }) {
-  const total = entries.reduce((s, e) => s + e.hours, 0);
-  const byCategory = CATEGORY_ORDER.map((c) => ({
-    category: c,
-    hours: entries.filter((e) => e.category === c).reduce((s, e) => s + e.hours, 0),
-  })).filter((r) => r.hours > 0);
+  const total = totalHours(entries);
+  const byCategory = hoursByCategory(entries);
 
   return (
     <article className="card space-y-5 print:p-0">
@@ -85,10 +88,15 @@ export function MonthReport({
                     <td className="py-2 pr-2 whitespace-nowrap">{formatDay(e.date, intl)}</td>
                     <td className="py-2 pr-2 text-right font-semibold">{formatHours(e.hours, intl)}</td>
                     <td className="py-2 pr-2">{t(`categories.${e.category}`)}</td>
-                    <td className="py-2 pr-2 break-words">{e.note}</td>
+                    <td className="py-2 pr-2 break-words">
+                      {e.enteredById && enteredLabel ? (
+                        <span className="mr-1 inline-block rounded bg-brand-50 px-1.5 text-sm font-semibold text-brand-800">{enteredLabel}</span>
+                      ) : null}
+                      {e.note}
+                    </td>
                     <td className="py-2">
                       {e.proofFileUrl ? (
-                        <a href={fileUrl(e.proofFileUrl)} target="_blank" rel="noopener">
+                        <a href={fileUrl(e.proofFileUrl, viewerId)} target="_blank" rel="noopener">
                           {t("report.proofYes")}
                         </a>
                       ) : (

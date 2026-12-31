@@ -36,11 +36,17 @@ export function HourForm({ defaults, today: serverToday, userId }: { defaults: H
   const router = useRouter();
   const isEdit = !!defaults.id;
   // The phone's own date wins (the page may have been opened from the offline cache).
+  // The server's "today" (APP_TIMEZONE) can differ from the phone's by a day,
+  // so a new entry switches to the phone's date once it's known.
   const [today, setToday] = useState(serverToday);
-  useEffect(() => setToday(localISO()), []);
+  const [date, setDate] = useState(defaults.date);
+  useEffect(() => {
+    const local = localISO();
+    setToday(local);
+    if (!defaults.id && defaults.date === serverToday) setDate(local);
+  }, [defaults.id, defaults.date, serverToday]);
   const yesterday = shiftDay(today, -1);
 
-  const [date, setDate] = useState(defaults.date);
   const [showDateInput, setShowDateInput] = useState(isEdit && defaults.date !== serverToday);
   const [hours, setHours] = useState(defaults.hours);
   const [category, setCategory] = useState(defaults.category);

@@ -11,6 +11,11 @@ export function appTimeZone(): string {
 }
 
 /** Today's date as "YYYY-MM-DD" in the app time zone. */
+/** The latest date a member may log hours for: the server's today + 1 (time zones). */
+export function latestEntryDay(now: Date = new Date()): string {
+  return new Date(Date.parse(`${todayISO(now)}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+}
+
 export function todayISO(now: Date = new Date(), timeZone = appTimeZone()): string {
   // en-CA formats as YYYY-MM-DD
   return new Intl.DateTimeFormat("en-CA", {

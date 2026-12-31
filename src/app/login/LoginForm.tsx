@@ -7,7 +7,7 @@ import { describedBy, Field } from "@/components/Field";
 import { useI18n } from "@/lib/i18n/client";
 import { isValidEmail } from "@/lib/validation";
 
-export function LoginForm({ serverError }: { serverError: string | null }) {
+export function LoginForm({ serverError, callbackUrl = "/dashboard" }: { serverError: string | null; callbackUrl?: string }) {
   const { t } = useI18n();
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -28,7 +28,7 @@ export function LoginForm({ serverError }: { serverError: string | null }) {
     setSending(true);
     setError(null);
     try {
-      const res = await signIn("email", { email: value, redirect: false, callbackUrl: "/dashboard" });
+      const res = await signIn("email", { email: value, redirect: false, callbackUrl });
       if (!res || res.error) {
         setError(t("login.errors.EmailSignin"));
         setSending(false);

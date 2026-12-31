@@ -126,14 +126,18 @@ model User {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  membership  Membership?
-  hourEntries HourEntry[]
-  exemptions  Exemption[]
-  deadlines   Deadline[]
-  reminders   ReminderLog[]
-  consents    ConsentRecord[]
-  helpers     TrustedHelper[]
-  inbound     InboundMessage[]
+  membership     Membership?
+  hourEntries    HourEntry[]
+  /// Entries this user (a navigator) logged on behalf of members.
+  enteredEntries HourEntry[]      @relation("EnteredBy")
+  auditActions   AuditLog[]       @relation("AuditActor")
+  auditSubjects  AuditLog[]       @relation("AuditMember")
+  exemptions     Exemption[]
+  deadlines      Deadline[]
+  reminders      ReminderLog[]
+  consents       ConsentRecord[]
+  helpers        TrustedHelper[]
+  inbound        InboundMessage[]
 
   // NextAuth
   accounts Account[]
@@ -145,24 +149,73 @@ model Organization {
   name         String
   type         OrgType
   contactEmail String
+  /// Short code for the sign-up link /j/<code> and the flyer QR code. Rotating it retires old flyers.
+  joinCode     String?  @unique @db.VarChar(12)
   createdAt    DateTime @default(now())
 
-  memberships Membership[]
-  consents    ConsentRecord[]
+  memberships   Membership[]
+  consents      ConsentRecord[]
+  auditLogs     AuditLog[]
+  pilotRequests PilotRequest[]
 }
 
 /// A user belongs to at most one organization. Navigators are linked to the
 /// org they work for the same way; their global `User.role` grants the access.
 model Membership {
-  id             String   @id @default(cuid())
-  userId         String   @unique
+  id             String     @id @default(cuid())
+  userId         String     @unique
   organizationId String
-  createdAt      DateTime @default(now())
+  /// How they joined: picked the org in Settings, used the org's QR/short link, or added by an admin.
+  joinedVia      JoinSource @default(settings)
+  createdAt      DateTime   @default(now())
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId])
+}
+
+enum JoinSource {
+  settings
+  link
+  admin
+}
+
+enum AuditAction {
+  view_member_list
+  view_member
+  view_proof_file
+  download_packet
+  log_hours
+  send_reminder
+  export_csv
+  view_stats
+  download_flyer
+  rotate_join_link
+  invite_navigator
+  remove_navigator
+  member_joined
+  delete_account
+}
+
+/// Append-only record of who looked at or changed what. Every navigator view
+/// of member data writes one row. Rows outlive deleted users (ids set to null).
+model AuditLog {
+  id             String      @id @default(cuid())
+  actorId        String?
+  organizationId String?
+  memberId       String?
+  action         AuditAction
+  /// Short, non-sensitive context, e.g. "2026-12" or "4h work".
+  detail         String?     @db.VarChar(200)
+  createdAt      DateTime    @default(now())
+
+  actor        User?         @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  member       User?         @relation("AuditMember", fields: [memberId], references: [id], onDelete: SetNull)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, action, createdAt])
+  @@index([memberId, createdAt])
 }
 
 model HourEntry {
@@ -176,10 +229,13 @@ model HourEntry {
   proofFileUrl String?
   /// Random id made on the device; makes offline re-sends idempotent.
   clientId     String?      @db.VarChar(64)
+  /// Set when a navigator logged this entry for the member (shown as "entered by navigator").
+  enteredById  String?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enteredBy User? @relation("EnteredBy", fields: [enteredById], references: [id], onDelete: SetNull)
 
   @@unique([userId, clientId])
   @@index([userId, date])
@@ -246,6 +302,7 @@ model ReminderLog {
   helper TrustedHelper? @relation(fields: [helperId], references: [id], onDelete: SetNull)
 
   @@index([userId, recipient, sentAt])
+  @@index([sentAt])
 }
 
 /// A family member or friend who gets a copy of at-risk alerts only.
@@ -343,4 +400,64 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+enum PilotStatus {
+  new
+  contacted
+  approved
+  declined
+}
+
+/// "I work at a clinic/food bank/library" form on the public site. Staff
+/// contact details only — never member data.
+model PilotRequest {
+  id             String      @id @default(cuid())
+  orgName        String      @db.VarChar(120)
+  orgType        OrgType
+  city           String      @db.VarChar(80)
+  state          String      @db.Char(2)
+  contactName    String      @db.VarChar(100)
+  contactEmail   String      @db.VarChar(254)
+  contactPhone   String?     @db.VarChar(10)
+  /// Rough size bucket: "lt100" | "100-499" | "500-1999" | "2000plus"
+  membersServed  String      @db.VarChar(12)
+  message        String?     @db.VarChar(1000)
+  language       Language    @default(en)
+  status         PilotStatus @default(new)
+  /// Set when an admin creates the organization from this request.
+  organizationId String?
+  notifiedAt     DateTime?
+  createdAt      DateTime    @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}
+
+enum ErrorSource {
+  server
+  client
+  cron
+  email
+  sms
+}
+
+/// Errors for the admin "Error log" view. Messages are scrubbed of emails,
+/// phone numbers and long numbers before saving, and kept for 30 days.
+/// Identical errors are grouped: `count` goes up and `lastSeenAt` moves.
+model ErrorLog {
+  id          String      @id @default(cuid())
+  source      ErrorSource
+  /// Route or job, e.g. "GET /api/packet" or "reminders".
+  where       String      @db.VarChar(200)
+  message     String      @db.VarChar(500)
+  /// Next.js error digest, to match server logs.
+  digest      String?     @db.VarChar(64)
+  fingerprint String      @unique @db.VarChar(64)
+  count       Int         @default(1)
+  firstSeenAt DateTime    @default(now())
+  lastSeenAt  DateTime    @default(now())
+
+  @@index([lastSeenAt])
 }

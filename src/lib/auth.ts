@@ -2,11 +2,11 @@ import "server-only";
 import type { NextAuthOptions } from "next-auth";
 import EmailProvider from "next-auth/providers/email";
 import { PrismaAdapter } from "@next-auth/prisma-adapter";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { Language, Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { renderEmail, sendEmail } from "@/lib/email";
-import { rateLimit } from "@/lib/rate-limit";
+import { ipFrom, limit } from "@/lib/rate-limit";
 import { isValidEmail } from "@/lib/validation";
 import { getMessages, isLocale, LOCALE_COOKIE, type Locale } from "@/lib/i18n/config";
 import { createTranslator } from "@/lib/i18n/translate";
@@ -28,7 +28,15 @@ export function normalizeEmail(email: string): string {
 
 
 export const authOptions: NextAuthOptions = {
-  adapter: PrismaAdapter(prisma),
+  adapter: {
+    ...PrismaAdapter(prisma),
+    // A browser can still hold the cookie of a session that is already gone
+    // (account deleted, access revoked, signed out elsewhere). The stock
+    // adapter throws on that, which breaks the NEXT sign-in on that phone.
+    deleteSession: async (sessionToken: string) => {
+      await prisma.session.deleteMany({ where: { sessionToken } });
+    },
+  },
   session: { strategy: "database", maxAge: 30 * ONE_DAY, updateAge: ONE_DAY },
   pages: {
     signIn: "/login",
@@ -44,7 +52,7 @@ export const authOptions: NextAuthOptions = {
       async sendVerificationRequest({ identifier, url }) {
         if (!isValidEmail(identifier)) throw new Error("Invalid email");
         // Protect the free email quota and stop inbox flooding.
-        if (!rateLimit(`magic:${identifier}`, 3, 10 * 60 * 1000)) {
+        if (!limit("magicLinkEmail", identifier) || !limit("magicLinkIp", ipFrom(await headers()))) {
           throw new Error("Too many sign-in emails requested");
         }
         const existing = await prisma.user.findUnique({

@@ -19,10 +19,14 @@ import { DEFAULT_REQUIRED_HOURS, computePace } from "../src/lib/pace";
 const prisma = new PrismaClient();
 
 const ORG_ID = "demo_org_riverside";
+const ORG_B_ID = "demo_org_eastside";
 const NAVIGATOR_EMAIL = "navigator@example.com";
+const NAVIGATOR_B_EMAIL = "navigator.eastside@example.com";
 const ADMIN_EMAIL = "admin@example.com";
 
 type MemberSpec = {
+  /** Defaults to the Riverside demo org. */
+  org?: "eastside";
   email: string;
   name: string;
   state: string;
@@ -97,6 +101,30 @@ const MEMBERS: MemberSpec[] = [
       { category: "other", hours: 2, everyDays: 10, offset: 4, note: "Job search workshop" },
     ],
     lastMonthSubmitted: false,
+  },
+  // Second demo org, used to prove navigators can't see across organizations.
+  {
+    org: "eastside",
+    email: "carmen.demo@example.com",
+    name: "Carmen Díaz",
+    state: "TX",
+    weekly: 6,
+    language: "es",
+    shares: true,
+    pattern: [{ category: "work", hours: 4, everyDays: 5, offset: 1, note: "Turno en la tienda" }],
+    lastMonthSubmitted: false,
+    proofOnFirst: true,
+  },
+  {
+    org: "eastside",
+    email: "devon.demo@example.com",
+    name: "Devon Price",
+    state: "MI",
+    weekly: 20,
+    language: "en",
+    shares: true,
+    pattern: [{ category: "volunteering", hours: 6, everyDays: 2, offset: 0, note: "Food bank shift" }],
+    lastMonthSubmitted: true,
   },
 ];
 
@@ -178,29 +206,55 @@ async function main() {
   const todayDay = Number(today.slice(8, 10));
   const uploadDir = path.resolve(process.env.UPLOAD_DIR || "./uploads");
 
-  const demoEmails = [NAVIGATOR_EMAIL, ADMIN_EMAIL, ...MEMBERS.map((m) => m.email)];
+  const demoEmails = [NAVIGATOR_EMAIL, NAVIGATOR_B_EMAIL, ADMIN_EMAIL, ...MEMBERS.map((m) => m.email)];
   const old = await prisma.user.findMany({ where: { email: { in: demoEmails } }, select: { id: true } });
   for (const u of old) await rm(path.join(uploadDir, u.id), { recursive: true, force: true });
   await prisma.user.deleteMany({ where: { email: { in: demoEmails } } });
+  await prisma.auditLog.deleteMany({ where: { organizationId: { in: [ORG_ID, ORG_B_ID] } } });
 
+  // Fixed join codes so the demo flyer links stay the same: /j/RVRSD7 and /j/EASTF8.
   const org = await prisma.organization.upsert({
     where: { id: ORG_ID },
-    update: {},
+    update: { joinCode: "RVRSD7" },
     create: {
       id: ORG_ID,
       name: "Riverside Community Clinic (Demo)",
       type: "clinic",
       contactEmail: "help@example.com",
+      joinCode: "RVRSD7",
+    },
+  });
+  const orgB = await prisma.organization.upsert({
+    where: { id: ORG_B_ID },
+    update: { joinCode: "EASTF8" },
+    create: {
+      id: ORG_B_ID,
+      name: "Eastside Food Bank (Demo)",
+      type: "food_bank",
+      contactEmail: "eastside@example.com",
+      joinCode: "EASTF8",
     },
   });
 
   const now = new Date();
-  await prisma.user.create({
+  const navigator = await prisma.user.create({
     data: {
       email: NAVIGATOR_EMAIL,
+      name: "Sam Navigator",
       emailVerified: now,
       role: "navigator",
-      membership: { create: { organizationId: org.id } },
+      remindersEnabled: false,
+      membership: { create: { organizationId: org.id, joinedVia: "admin" } },
+    },
+  });
+  await prisma.user.create({
+    data: {
+      email: NAVIGATOR_B_EMAIL,
+      name: "Eastside Navigator",
+      emailVerified: now,
+      role: "navigator",
+      remindersEnabled: false,
+      membership: { create: { organizationId: orgB.id, joinedVia: "admin" } },
     },
   });
   await prisma.user.create({
@@ -214,6 +268,7 @@ async function main() {
   });
 
   for (const spec of MEMBERS) {
+    const memberOrg = spec.org === "eastside" ? orgB : org;
     const user = await prisma.user.create({
       data: {
         email: spec.email,
@@ -226,7 +281,7 @@ async function main() {
         phone: spec.phone ?? null,
         preferredLanguage: spec.language,
         role: "member",
-        membership: { create: { organizationId: org.id } },
+        membership: { create: { organizationId: memberOrg.id } },
       },
     });
 
@@ -268,7 +323,7 @@ async function main() {
 
     if (spec.shares) {
       await prisma.consentRecord.create({
-        data: { userId: user.id, organizationId: org.id, navigatorAccessGranted: true, grantedAt: now },
+        data: { userId: user.id, organizationId: memberOrg.id, navigatorAccessGranted: true, grantedAt: now },
       });
     }
     if (spec.exemption) {
@@ -311,11 +366,22 @@ async function main() {
       });
     }
 
+    if (spec.email.startsWith("tom") && todayDay > 1) {
+      // One entry a navigator logged for Tom after a phone call.
+      const day = `${thisMonth}-${String(todayDay - 1).padStart(2, "0")}`;
+      await prisma.hourEntry.create({
+        data: { userId: user.id, date: dayToDate(day), hours: 2, category: "caregiving", note: "Told navigator by phone", enteredById: navigator.id },
+      });
+      current.push({ date: dayToDate(day), hours: 2, category: "caregiving", note: null });
+    }
+
     const total = current.reduce((s, e) => s + e.hours, 0);
     console.log(`  member ${spec.email.padEnd(26)} ${String(total).padStart(4)} hrs this month`);
   }
 
-  console.log(`\nSeeded org "${org.name}", navigator ${NAVIGATOR_EMAIL}, admin ${ADMIN_EMAIL}, ${MEMBERS.length} members.`);
+  console.log(
+    `\nSeeded orgs "${org.name}" (/j/RVRSD7, navigator ${NAVIGATOR_EMAIL}) and "${orgB.name}" (/j/EASTF8, navigator ${NAVIGATOR_B_EMAIL}), admin ${ADMIN_EMAIL}, ${MEMBERS.length} members.`,
+  );
 }
 
 main()

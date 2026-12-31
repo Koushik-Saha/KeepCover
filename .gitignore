@@ -17,3 +17,8 @@ uploads/
 npm-debug.log*
 node_modules
 .next-dev
+
+# end-to-end test output
+.e2e/
+test-results/
+playwright-report/

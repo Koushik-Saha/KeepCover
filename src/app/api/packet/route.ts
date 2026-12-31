@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { canNavigatorView } from "@/lib/access";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { syncDeadline } from "@/lib/deadlines";
 import { currentMonth, dayToDate, isMonthKey, monthRange, todayISO } from "@/lib/dates";
@@ -7,6 +8,9 @@ import { getMessages, intlLocale } from "@/lib/i18n/config";
 import { getI18n } from "@/lib/i18n/server";
 import { createTranslator, type MessageKey } from "@/lib/i18n/translate";
 import { buildPacket, packetFileName } from "@/lib/packet";
+import { limit } from "@/lib/rate-limit";
+import { check, queryObject, schemas } from "@/lib/schemas";
+import { notCrossSite } from "@/lib/same-origin";
 import { getCurrentUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -17,14 +21,17 @@ export const dynamic = "force-dynamic";
  * is currently sharing with them.
  */
 export async function GET(req: Request) {
+  if (!notCrossSite(req)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const viewer = await getCurrentUser();
   if (!viewer) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
-  const url = new URL(req.url);
+  const q = check(schemas.packetQuery, queryObject(req.url));
+  if (!q.ok) return NextResponse.json({ error: "bad request" }, { status: 400 });
+  if (!limit("packet", viewer.id)) return NextResponse.json({ error: "too many requests" }, { status: 429 });
   const thisMonth = currentMonth();
-  const m = url.searchParams.get("month");
+  const m = q.data.month ?? null;
   const month = isMonthKey(m) && m <= thisMonth ? m : thisMonth;
-  const memberId = url.searchParams.get("member") || viewer.id;
+  const memberId = q.data.member || viewer.id;
   if (memberId !== viewer.id && !(await canNavigatorView(viewer, memberId))) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
@@ -58,6 +65,17 @@ export async function GET(req: Request) {
     entries,
     exemptions,
     preparedOn: dayToDate(todayISO()),
+  });
+
+  const own = memberId === viewer.id;
+  await audit({
+    actorId: viewer.id,
+    action: "download_packet",
+    memberId: member.id,
+    organizationId: own
+      ? ((await prisma.membership.findUnique({ where: { userId: member.id } }))?.organizationId ?? null)
+      : viewer.membership?.organizationId,
+    detail: month,
   });
 
   return new NextResponse(Buffer.from(bytes), {

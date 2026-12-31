@@ -56,6 +56,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         entries={entries}
         exemptions={exemptions}
         generatedOn={dayToDate(todayISO())}
+        viewerId={user.id}
       />
       <PrintButton label={t("common.print")} />
     </div>

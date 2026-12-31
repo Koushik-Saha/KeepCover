@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/lib/error-log";
 import type { ReminderChannel, ReminderRecipient, ReminderType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { renderEmail } from "@/lib/email";
@@ -56,7 +57,7 @@ export async function deliverEmail(
     return { channel: "email", recipient, status: r.status };
   } catch (err) {
     const error = (err as Error).message.slice(0, 300);
-    console.error(`[reminders] email ${meta.type} failed for user ${meta.userId}: ${error}`);
+    await logError({ source: "email", where: `reminder ${meta.type}`, error: err });
     await prisma.reminderLog.create({ data: { ...base, status: "failed", error } });
     return { channel: "email", recipient, status: "failed" };
   }
@@ -90,7 +91,7 @@ export async function deliverText(
     return { channel, recipient, status: r.status };
   } catch (err) {
     const error = (err as Error).message.slice(0, 300);
-    console.error(`[reminders] ${channel} ${meta.type} failed for user ${meta.userId}: ${error}`);
+    await logError({ source: "sms", where: `${channel} ${meta.type}`, error: err });
     await prisma.reminderLog.create({ data: { ...base, status: "failed", error } });
     if (err instanceof DeliveryError && err.recipientOptedOut && channel === "sms") {
       // They texted STOP to the carrier: respect it here too.

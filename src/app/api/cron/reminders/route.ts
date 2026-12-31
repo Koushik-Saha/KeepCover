@@ -1,6 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { runReminders, type RunOptions } from "@/lib/reminders/engine";
+import { check, queryObject, schemas } from "@/lib/schemas";
+import { logError, pruneErrors } from "@/lib/error-log";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -22,9 +24,10 @@ function authorized(req: Request): boolean {
  */
 export async function POST(req: Request) {
   if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const q = new URL(req.url).searchParams;
-  const opts: RunOptions = { dryRun: q.get("dryRun") === "1", email: q.get("email") || undefined };
-  const now = q.get("now");
+  const q = check(schemas.cronQuery, queryObject(req.url));
+  if (!q.ok) return NextResponse.json({ error: `bad ${q.field}` }, { status: 400 });
+  const opts: RunOptions = { dryRun: q.data.dryRun, email: q.data.email };
+  const now = q.data.now;
   if (now) {
     if (process.env.NODE_ENV === "production" && process.env.ALLOW_REMINDER_TIME_TRAVEL !== "1") {
       return NextResponse.json({ error: "now is not allowed in production" }, { status: 400 });
@@ -33,6 +36,12 @@ export async function POST(req: Request) {
     if (Number.isNaN(d.getTime())) return NextResponse.json({ error: "bad now" }, { status: 400 });
     opts.now = d;
   }
-  const result = await runReminders(opts);
-  return NextResponse.json(result);
+  try {
+    const result = await runReminders(opts);
+    await pruneErrors();
+    return NextResponse.json(result);
+  } catch (err) {
+    await logError({ source: "cron", where: "reminders", error: err });
+    return NextResponse.json({ error: "reminder run failed" }, { status: 500 });
+  }
 }

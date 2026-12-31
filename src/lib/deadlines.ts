@@ -1,7 +1,8 @@
 import "server-only";
-import type { DeadlineStatus, HourCategory } from "@prisma/client";
+import type { DeadlineStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { currentMonth, lastDayOfMonth, monthRange, type MonthKey } from "@/lib/dates";
+import { totalsFromGroups } from "@/lib/hours";
 import { DEFAULT_REQUIRED_HOURS, computePace } from "@/lib/pace";
 
 export { DEFAULT_REQUIRED_HOURS, computePace, type Pace } from "@/lib/pace";
@@ -13,11 +14,7 @@ export async function monthTotals(userId: string, month: MonthKey) {
     where: { userId, date: { gte: start, lte: end } },
     _sum: { hours: true },
   });
-  const byCategory = Object.fromEntries(groups.map((g) => [g.category, g._sum.hours ?? 0])) as Partial<
-    Record<HourCategory, number>
-  >;
-  const total = groups.reduce((sum, g) => sum + (g._sum.hours ?? 0), 0);
-  return { total, byCategory };
+  return totalsFromGroups(groups);
 }
 
 /**

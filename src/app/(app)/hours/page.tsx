@@ -7,6 +7,7 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { prisma } from "@/lib/db";
 import { currentMonth, dateToDay, formatDay, formatHours, isMonthKey, monthRange } from "@/lib/dates";
 import { getI18n } from "@/lib/i18n/server";
+import { totalHours } from "@/lib/hours";
 import { requireUser } from "@/lib/session";
 import { fileUrl } from "@/lib/storage";
 import { deleteEntryAction } from "./actions";
@@ -42,7 +43,7 @@ export default async function HistoryPage({
     prisma.deadline.findUnique({ where: { userId_month: { userId: user.id, month } } }),
   ]);
   const target = deadline?.requiredHours ?? user.monthlyTarget;
-  const total = entries.reduce((s, e) => s + e.hours, 0);
+  const total = totalHours(entries);
 
   const weeks = new Map<string, typeof entries>();
   for (const e of entries) {
@@ -74,7 +75,7 @@ export default async function HistoryPage({
         <p className="card text-lg text-ink-muted">{t("hours.empty")}</p>
       ) : (
         [...weeks.entries()].map(([week, list]) => {
-          const weekTotal = list.reduce((s, e) => s + e.hours, 0);
+          const weekTotal = totalHours(list);
           const headingId = `week-${week}`;
           return (
             <section key={week} className="card" aria-labelledby={headingId}>
@@ -93,9 +94,12 @@ export default async function HistoryPage({
                     <div className="min-w-0 flex-1">
                       <p className="font-bold">{t(`categories.${e.category}`)}</p>
                       <p className="text-ink-muted">{formatDay(e.date, intl)}</p>
+                      {e.enteredById ? (
+                        <p className="mt-1 inline-block rounded bg-brand-50 px-2 text-sm font-semibold text-brand-800">{t("settings.historyAdded")}</p>
+                      ) : null}
                       {e.note ? <p className="mt-1 break-words">{e.note}</p> : null}
                       {e.proofFileUrl ? (
-                        <a href={fileUrl(e.proofFileUrl)} target="_blank" rel="noopener" className="btn-link">
+                        <a href={fileUrl(e.proofFileUrl, user.id)} target="_blank" rel="noopener" className="btn-link">
                           <span aria-hidden="true">📎</span>&nbsp;{t("common.viewProof")}
                         </a>
                       ) : null}
